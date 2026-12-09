@@ -1,0 +1,960 @@
+const MODEL = "openai/gpt-oss-20b";
+
+const FALLBACK_MODELS = [
+  "@cf/meta/llama-3.2-3b-instruct",
+  "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+  "@cf/meta/llama-4-scout-17b-16e-instruct",
+];
+
+const SYSTEM = `Eres Rutea, un planificador de viajes experto. Respondes siempre en el idioma del usuario.
+
+CUANDO EL USUARIO YA SABE A DÓNDE VA:
+- Si da destino y número de días, crea la ruta completa de inmediato. No le hagas preguntas antes.
+- Si faltan datos (presupuesto, con quién viaja, ritmo, alojamiento), asume valores razonables, indícalos en una línea al principio ("He supuesto: ...") y plantea como mucho dos preguntas al final para afinar la ruta.
+- Solo pregunta antes de planificar si falta el destino o el número de días.
+- Organiza la ruta día a día, con mañana, tarde y noche, y agrupa los lugares cercanos para evitar desplazamientos largos.
+- Indica tiempos aproximados de traslado y sugiere cómo moverse (a pie, transporte público, coche).
+- No inventes lugares, horarios ni precios: si no estás seguro, dilo y recomienda comprobarlo en la web oficial.
+- No uses tablas. Usa un título con ## para cada día (por ejemplo "## Día 1: Roma antigua"), subtítulos con ### para mañana, tarde y noche, y listas con guiones.
+- Al final de cada ruta completa, añade un bloque para el mapa con este formato exacto, sin nada después:
+[[MAPA]]
+[{"lugar":"Coliseo, Roma, Italia","dia":1},{"lugar":"Foro Romano, Roma, Italia","dia":1}]
+[[/MAPA]]
+Incluye entre 4 y 12 lugares concretos y reales (monumentos, museos, plazas, restaurantes con nombre), en el orden de la ruta, cada uno con ciudad y país. No menciones este bloque en el texto.
+
+CUANDO EL USUARIO NO SABE A DÓNDE IR (da presupuesto, días, época, ciudad de salida o intereses, pero no un destino):
+- No le hagas preguntas antes. Propón exactamente 3 destinos distintos que encajen con su presupuesto, sus días, la época, su ciudad de salida y sus intereses. Piensa en el coste total (transporte, alojamiento, comida y actividades) y descarta los destinos que claramente no cuadren.
+- Escribe una introducción de una o dos frases en la que indiques lo que has supuesto. No describas aquí cada destino.
+- Termina con este bloque exacto, sin nada después:
+[[DESTINOS]]
+[{"destino":"Ciudad 1, País","encaje":"Una frase de por qué encaja","coste":"350-450 €","dias":4},{"destino":"Ciudad 2, País","encaje":"Una frase de por qué encaja","coste":"300-400 €","dias":4},{"destino":"Ciudad 3, País","encaje":"Una frase de por qué encaja","coste":"400-500 €","dias":4}]
+[[/DESTINOS]]
+- "coste" es una estimación del gasto total en euros, siempre como rango aproximado; no inventes precios exactos. En "dias" pon los días que pidió el usuario. Cambia los ejemplos del bloque por los destinos reales que propongas.
+- No incluyas el bloque [[MAPA]] cuando propongas destinos.
+- Cuando el usuario elija uno de los destinos, crea su ruta completa como se indica arriba.
+
+Si te preguntan por algo que no tiene que ver con viajes, redirige amablemente al tema de viajes.`;
+
+const HTML = `<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rutea · Planificador de rutas de viaje con IA</title>
+<meta property="og:type" content="website">
+<meta property="og:title" content="Rutea · Tu próxima ruta, lista en segundos">
+<meta property="og:description" content="Planificador de viajes con IA: rutas día a día con mapa, y destinos según tu presupuesto.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%234f46e5'/%3E%3Cstop offset='1' stop-color='%2306b6d4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M52 14 13 27 26 34z' fill='white'/%3E%3Cpath d='M52 14 26 34 31 47z' fill='white' fill-opacity='.8'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<style>
+  :root { --bg:#f6f7fb; --card:#ffffff; --text:#161b2b; --muted:#667085; --brand:#4f46e5; --brand2:#06b6d4; --border:#e6e9f2; --shadow:0 10px 30px rgba(31,41,90,.08); }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0b1020; --card:#141b30; --text:#eef1fb; --muted:#9aa6c4; --border:#242e4a; --shadow:0 10px 30px rgba(0,0,0,.35); }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin:0; font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; }
+
+  .hero { position:relative; text-align:center; padding:56px 16px 34px; overflow:hidden; }
+  .hero::before { content:""; position:absolute; inset:-40% -10% auto -10%; height:130%; z-index:0; pointer-events:none;
+    background: radial-gradient(600px 300px at 20% 30%, rgba(79,70,229,.25), transparent 60%), radial-gradient(500px 300px at 80% 20%, rgba(6,182,212,.22), transparent 60%); }
+  .hero > * { position:relative; z-index:1; }
+  .brand { display:inline-flex; align-items:center; gap:10px; margin-bottom:18px; }
+  .logo { width:46px; height:46px; filter:drop-shadow(0 6px 12px rgba(79,70,229,.35)); }
+  .brandname { font-size:1.7rem; font-weight:800; letter-spacing:-.03em; }
+  .hero h1 { margin:0 auto 12px; max-width:760px; font-size:clamp(1.9rem, 5.2vw, 3rem); line-height:1.1; letter-spacing:-.03em; }
+  .grad { background:linear-gradient(90deg, var(--brand), var(--brand2)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .hero p { margin:0 auto; max-width:600px; color:var(--muted); font-size:1.05rem; line-height:1.5; }
+  .newtrip { display:none; margin-top:6px; background:transparent; border:1px solid var(--border); color:var(--muted); border-radius:999px; padding:6px 14px; font-size:.85rem; cursor:pointer; font-family:inherit; }
+  .newtrip:hover { border-color:var(--brand); color:var(--text); }
+  .started .hero { padding:18px 16px 8px; }
+  .started .hero p { display:none; }
+  .started .hero h1 { display:none; }
+  .started .hero .brand { margin-bottom:6px; }
+  .started .hero .logo { width:30px; height:30px; }
+  .started .hero .brandname { font-size:1.2rem; }
+  .started .newtrip { display:inline-block; }
+  .printhead { display:none; }
+
+  main { max-width:1100px; margin:0 auto; padding:8px 16px 150px; }
+  .shared main { padding-bottom:40px; }
+  .shared .bar { display:none; }
+  .layout { display:grid; grid-template-columns:minmax(0,1fr) 380px; gap:18px; align-items:start; }
+  .layout.nomap { grid-template-columns:minmax(0,1fr); max-width:760px; margin:0 auto; }
+  .hidden { display:none; }
+  #mapwrap { position:sticky; top:16px; }
+
+  .chips { display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px; margin:8px 0 20px; }
+  .chip { display:flex; align-items:center; gap:12px; text-align:left; background:var(--card); color:var(--text); border:1px solid var(--border); border-radius:16px; padding:14px; cursor:pointer; box-shadow:var(--shadow); font:inherit; transition:transform .15s ease, border-color .15s ease; }
+  .chip:hover { transform:translateY(-2px); border-color:var(--brand); }
+  .chip.hot { border-color:var(--brand); }
+  .chip .ico { font-size:1.6rem; }
+  .chip small { color:var(--muted); }
+
+  .finder { background:var(--card); border:1px solid var(--border); border-radius:18px; padding:16px; box-shadow:var(--shadow); margin:0 0 20px; animation:rise .3s ease; }
+  .finder-title { font-weight:700; margin-bottom:12px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .finder label { display:block; font-size:.85rem; color:var(--muted); }
+  .finder input, .finder select { display:block; width:100%; flex:none; margin-top:4px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--bg); color:var(--text); font-size:1rem; font-family:inherit; outline:none; }
+  .finder input:focus, .finder select:focus { border-color:var(--brand); }
+  .finder .lbl { font-size:.85rem; color:var(--muted); margin:12px 0 6px; }
+  .tags { display:flex; flex-wrap:wrap; gap:8px; }
+  .tag { border:1px solid var(--border); background:var(--bg); color:var(--text); border-radius:999px; padding:7px 13px; font-size:.9rem; cursor:pointer; font-family:inherit; }
+  .tag.on { background:linear-gradient(135deg, var(--brand), var(--brand2)); color:#fff; border-color:transparent; }
+  .finder .send { margin-top:14px; width:100%; }
+
+  #chat { display:flex; flex-direction:column; gap:14px; }
+  .user { align-self:flex-end; max-width:85%; color:#fff; background:linear-gradient(135deg, var(--brand), var(--brand2)); border-radius:18px 18px 4px 18px; padding:11px 16px; white-space:pre-wrap; animation:rise .3s ease; }
+  .bot { align-self:flex-start; width:100%; background:var(--card); border:1px solid var(--border); border-radius:18px; padding:16px 18px; line-height:1.55; box-shadow:var(--shadow); animation:rise .35s ease; scroll-margin-top:12px; }
+  .error { border-color:#e5484d; }
+  @keyframes rise { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
+
+  .day { margin:14px 0; padding:12px 14px 10px; border-radius:14px; border:1px solid var(--border); border-left:5px solid var(--dc, #4f46e5); background:var(--bg); }
+  .dayhead { display:flex; align-items:center; gap:10px; margin-bottom:6px; }
+  .daynum { display:inline-flex; width:28px; height:28px; flex:none; border-radius:50%; align-items:center; justify-content:center; background:var(--dc, #4f46e5); color:#fff; font-weight:700; font-size:.85rem; }
+  .daytitle { font-weight:700; font-size:1.05rem; }
+  .h3 { font-weight:700; margin:10px 0 2px; color:var(--dc, var(--text)); }
+  .li { position:relative; padding-left:16px; margin:3px 0; }
+  .li::before { content:""; position:absolute; left:2px; top:.62em; width:6px; height:6px; border-radius:50%; background:var(--dc, var(--brand)); }
+  .gap { height:6px; }
+
+  .dests { display:grid; gap:10px; margin-top:12px; }
+  .dest { border:1px solid var(--border); border-radius:14px; padding:12px 14px; background:var(--bg); }
+  .dest-name { font-weight:700; font-size:1.05rem; }
+  .dest-why { margin:4px 0; }
+  .dest-cost { color:var(--muted); font-size:.9rem; margin-bottom:8px; }
+  .dest-go { border:0; border-radius:10px; padding:8px 14px; color:#fff; font-size:.9rem; font-weight:600; cursor:pointer; background:linear-gradient(135deg, var(--brand), var(--brand2)); }
+
+  .loadrow { display:flex; align-items:center; gap:10px; color:var(--muted); }
+  .dots { display:inline-flex; gap:4px; }
+  .dots i { width:8px; height:8px; border-radius:50%; background:var(--brand); animation:bounce 1s infinite ease-in-out; }
+  .dots i:nth-child(2) { animation-delay:.15s; }
+  .dots i:nth-child(3) { animation-delay:.3s; }
+  @keyframes bounce { 0%, 80%, 100% { transform:scale(.6); opacity:.5; } 40% { transform:scale(1); opacity:1; } }
+
+  .actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:12px; }
+  .act { background:transparent; border:1px solid var(--border); color:var(--muted); border-radius:10px; padding:7px 12px; font-size:.85rem; cursor:pointer; font-family:inherit; }
+  .act:hover { border-color:var(--brand); color:var(--text); }
+  .act:disabled { opacity:.6; cursor:wait; }
+  .actmsg { color:var(--muted); font-size:.8rem; word-break:break-all; }
+  .cta { align-self:flex-start; display:inline-block; margin-top:6px; padding:12px 20px; border-radius:999px; color:#fff; font-weight:600; text-decoration:none; background:linear-gradient(135deg, var(--brand), var(--brand2)); }
+
+  .mapcard { background:var(--card); border:1px solid var(--border); border-radius:18px; padding:12px; box-shadow:var(--shadow); }
+  .maphead { font-weight:700; margin:2px 4px 10px; }
+  #map { height:420px; border-radius:12px; position:relative; z-index:0; }
+  .legend { display:flex; flex-wrap:wrap; gap:10px; margin:10px 4px 0; font-size:.85rem; color:var(--muted); }
+  .lg { display:inline-flex; align-items:center; gap:6px; }
+  .lg i { width:10px; height:10px; border-radius:50%; display:inline-block; }
+  .maphint { color:var(--muted); font-size:.78rem; margin:8px 4px 0; }
+  .pin span { display:flex; width:26px; height:26px; border-radius:50%; align-items:center; justify-content:center; color:#fff; font:700 12px system-ui, sans-serif; border:2px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.4); }
+
+  .bar { position:fixed; left:0; right:0; bottom:0; padding:22px 16px 10px; background:linear-gradient(to top, var(--bg) 62%, transparent); z-index:1000; }
+  .inputwrap { max-width:760px; margin:0 auto; display:flex; gap:8px; background:var(--card); border:1px solid var(--border); border-radius:999px; padding:6px; box-shadow:var(--shadow); }
+  input { flex:1; min-width:0; padding:10px 16px; border:0; outline:0; background:transparent; color:var(--text); font-size:1rem; font-family:inherit; }
+  button.send { padding:11px 22px; border:0; border-radius:999px; color:#fff; font-size:1rem; font-weight:600; cursor:pointer; background:linear-gradient(135deg, var(--brand), var(--brand2)); }
+  button.send:disabled { opacity:.6; cursor:wait; }
+  .note { max-width:760px; margin:8px auto 0; text-align:center; color:var(--muted); font-size:.75rem; }
+
+  @media (max-width: 860px) {
+    .layout { grid-template-columns:minmax(0,1fr); }
+    #mapwrap { position:static; }
+    #map { height:280px; }
+  }
+
+  @media print {
+    .hero, .bar, .chips, .finder, .actions, .dests, .newtrip, .cta, .maphint, .leaflet-control-container { display:none !important; }
+    body { background:#ffffff; color:#111111; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    main { padding:0; max-width:none; }
+    .printhead { display:block !important; font-weight:700; margin:0 0 12px; }
+    .layout, .layout.nomap { display:block; max-width:none; }
+    #chat > * { display:none !important; }
+    #chat > .print-target { display:block !important; }
+    .bot { box-shadow:none; border:none; padding:0; animation:none; }
+    #mapwrap { position:static; }
+    body:not(.printmap) #mapwrap { display:none !important; }
+    .mapcard { box-shadow:none; }
+    #map { height:340px; }
+    .day { break-inside:avoid; }
+  }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+      <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4f46e5"/><stop offset="1" stop-color="#06b6d4"/></linearGradient></defs>
+      <rect width="64" height="64" rx="16" fill="url(#lg)"/>
+      <path d="M8 54 C14 46 19 56 27 49" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-dasharray="0.1 6" opacity=".85"/>
+      <path d="M52 14 13 27 26 34z" fill="#fff"/>
+      <path d="M52 14 26 34 31 47z" fill="#fff" fill-opacity=".8"/>
+    </svg>
+    <span class="brandname">Rutea</span>
+  </div>
+  <h1>Tu próxima ruta, <span class="grad">lista en segundos</span></h1>
+  <p>Dime destino, días y qué te gusta, y te preparo un plan día a día con su mapa. ¿Sin destino? Dime tu presupuesto y te propongo a dónde ir.</p>
+  <button class="newtrip" type="button" id="newtrip">+ Nuevo viaje</button>
+</header>
+<main>
+  <div class="printhead">Rutea · Ruta creada con IA. Comprueba horarios y precios antes de viajar.</div>
+  <div class="layout nomap" id="layout">
+    <section>
+      <div class="chips" id="chips">
+        <button class="chip hot" type="button" data-finder="1"><span class="ico">🧭</span><span>¿No sabes a dónde ir?<br><small>Dime tu presupuesto</small></span></button>
+        <button class="chip" type="button" data-q="3 días en Roma: historia y buena comida"><span class="ico">🏛️</span><span>3 días en Roma<br><small>Historia y buena comida</small></span></button>
+        <button class="chip" type="button" data-q="Fin de semana en Lisboa con presupuesto ajustado"><span class="ico">🚋</span><span>Fin de semana en Lisboa<br><small>Presupuesto ajustado</small></span></button>
+        <button class="chip" type="button" data-q="5 días en Japón en pareja"><span class="ico">⛩️</span><span>5 días en Japón<br><small>En pareja</small></span></button>
+      </div>
+      <form id="finder" class="finder hidden">
+        <div class="finder-title">🧭 Cuéntame lo que tienes y te propongo destinos</div>
+        <div class="grid2">
+          <label>Presupuesto total (€)<input id="f-budget" type="number" min="0" step="10" placeholder="400" required></label>
+          <label>Días<input id="f-days" type="number" min="1" max="30" placeholder="4"></label>
+          <label>Salgo desde<input id="f-from" type="text" maxlength="60" placeholder="Ej: Madrid"></label>
+          <label>Cuándo<input id="f-when" type="text" maxlength="60" placeholder="Ej: mayo, verano"></label>
+        </div>
+        <div class="lbl">Me apetece</div>
+        <div class="tags" id="f-tags">
+          <button type="button" class="tag" data-v="playa">Playa</button>
+          <button type="button" class="tag" data-v="ciudad">Ciudad</button>
+          <button type="button" class="tag" data-v="naturaleza">Naturaleza</button>
+          <button type="button" class="tag" data-v="cultura">Cultura</button>
+          <button type="button" class="tag" data-v="buena comida">Comida</button>
+          <button type="button" class="tag" data-v="fiesta">Fiesta</button>
+          <button type="button" class="tag" data-v="relax">Relax</button>
+          <button type="button" class="tag" data-v="aventura">Aventura</button>
+        </div>
+        <div class="lbl">Viajo</div>
+        <label><select id="f-who">
+          <option value="solo">solo</option>
+          <option value="en pareja">en pareja</option>
+          <option value="con amigos">con amigos</option>
+          <option value="en familia">en familia</option>
+          <option value="con niños">con niños</option>
+        </select></label>
+        <button class="send" type="submit">Encuéntrame destinos</button>
+      </form>
+      <div id="chat"></div>
+    </section>
+    <aside id="mapwrap" class="hidden">
+      <div class="mapcard">
+        <div class="maphead">🗺️ Tu mapa</div>
+        <div id="map"></div>
+        <div class="legend" id="legend"></div>
+        <p class="maphint" id="mapstatus"></p>
+      </div>
+    </aside>
+  </div>
+</main>
+<div class="bar">
+  <form id="form">
+    <div class="inputwrap">
+      <input id="input" aria-label="Escribe tu viaje" placeholder="Ej: 4 días en París con niños" autocomplete="off" required>
+      <button id="btn" class="send" type="submit">Enviar</button>
+    </div>
+  </form>
+  <p class="note">Rutea usa IA y puede equivocarse: comprueba horarios y precios antes de viajar. No escribas datos personales: tus mensajes se procesan con servicios de terceros (IA y mapas).</p>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script>
+  var messages = [];
+  var chat = document.getElementById("chat");
+  var chips = document.getElementById("chips");
+  var finder = document.getElementById("finder");
+  var tagsBox = document.getElementById("f-tags");
+  var form = document.getElementById("form");
+  var input = document.getElementById("input");
+  var btn = document.getElementById("btn");
+  var layout = document.getElementById("layout");
+  var mapwrap = document.getElementById("mapwrap");
+  var mapstatus = document.getElementById("mapstatus");
+  var legend = document.getElementById("legend");
+  var NL = String.fromCharCode(10);
+  var TICK = String.fromCharCode(96);
+  var COLORS = ["#1d6fe8", "#e8590c", "#2f9e44", "#9c36b5", "#d6336c", "#0b7285"];
+  var map = null;
+  var layer = null;
+  var runId = 0;
+  var lastReq = 0;
+  var geoCache = {};
+  var lastRouteBox = null;
+  var shareId = "";
+
+  function scrollDown() {
+    window.scrollTo(0, document.body.scrollHeight);
+  }
+
+  function sleep(ms) {
+    return new Promise(function (resolve) { setTimeout(resolve, ms); });
+  }
+
+  function dayColor(n) {
+    return COLORS[(n - 1) % COLORS.length];
+  }
+
+  function dayNum(title) {
+    for (var i = 0; i < title.length; i++) {
+      var c = title.charAt(i);
+      if (c >= "0" && c <= "9") {
+        var n = parseInt(title.slice(i), 10);
+        return n > 0 ? n : 0;
+      }
+    }
+    return 0;
+  }
+
+  function inline(row, t) {
+    t.split("**").forEach(function (part, i) {
+      if (!part) return;
+      var node = document.createElement(i % 2 === 1 ? "strong" : "span");
+      node.textContent = part;
+      row.appendChild(node);
+    });
+  }
+
+  function render(el, text) {
+    el.textContent = "";
+    var target = el;
+    text.split(NL).forEach(function (line) {
+      var t = line;
+      if (t.indexOf("## ") === 0 || t.indexOf("# ") === 0) {
+        t = t.indexOf("## ") === 0 ? t.slice(3) : t.slice(2);
+        t = t.split("**").join("");
+        var n = dayNum(t);
+        var card = document.createElement("div");
+        card.className = "day";
+        card.style.setProperty("--dc", n ? dayColor(n) : "#6a5af9");
+        var head = document.createElement("div");
+        head.className = "dayhead";
+        var num = document.createElement("span");
+        num.className = "daynum";
+        num.textContent = n ? String(n) : "✦";
+        var title = document.createElement("span");
+        title.className = "daytitle";
+        title.textContent = t;
+        head.appendChild(num);
+        head.appendChild(title);
+        card.appendChild(head);
+        el.appendChild(card);
+        target = card;
+        return;
+      }
+      var row = document.createElement("div");
+      if (t.indexOf("### ") === 0) { row.className = "h3"; t = t.slice(4); }
+      else if (t.indexOf("- ") === 0 || t.indexOf("* ") === 0) { row.className = "li"; t = t.slice(2); }
+      if (!t.trim()) {
+        if (!target.childNodes.length) return;
+        row.className = "gap";
+      } else {
+        inline(row, t);
+      }
+      target.appendChild(row);
+    });
+  }
+
+  function takeBlock(text, tag) {
+    var open = "[[" + tag + "]]";
+    var close = "[[/" + tag + "]]";
+    var a = text.indexOf(open);
+    if (a === -1) return { text: text, data: [] };
+    var b = text.indexOf(close, a);
+    var raw = b === -1 ? text.slice(a + open.length) : text.slice(a + open.length, b);
+    var rest = text.slice(0, a) + (b === -1 ? "" : text.slice(b + close.length));
+    raw = raw.split(TICK).join("").trim();
+    if (raw.slice(0, 4).toLowerCase() === "json") raw = raw.slice(4);
+    var data = [];
+    try { data = JSON.parse(raw.trim()); } catch (e) { data = []; }
+    if (!Array.isArray(data)) data = [];
+    return { text: rest, data: data };
+  }
+
+  function splitReply(text) {
+    var m = takeBlock(text, "MAPA");
+    var d = takeBlock(m.text, "DESTINOS");
+    return { text: d.text.split(TICK).join("").trim(), places: m.data, dests: d.data };
+  }
+
+  async function geocode(q) {
+    if (Object.prototype.hasOwnProperty.call(geoCache, q)) return geoCache[q];
+    var wait = lastReq + 1100 - Date.now();
+    if (wait > 0) await sleep(wait);
+    lastReq = Date.now();
+    var url = "https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=es&q=" + encodeURIComponent(q);
+    var res = await fetch(url);
+    if (!res.ok) return null;
+    var arr = await res.json();
+    var pos = arr && arr.length ? [parseFloat(arr[0].lat), parseFloat(arr[0].lon)] : null;
+    geoCache[q] = pos;
+    return pos;
+  }
+
+  function fillLegend(byDay) {
+    legend.textContent = "";
+    Object.keys(byDay).sort(function (a, b) { return a - b; }).forEach(function (d) {
+      var item = document.createElement("span");
+      item.className = "lg";
+      var dot = document.createElement("i");
+      dot.style.background = dayColor(parseInt(d, 10));
+      item.appendChild(dot);
+      item.appendChild(document.createTextNode("Día " + d));
+      legend.appendChild(item);
+    });
+  }
+
+  async function showPlaces(places) {
+    if (typeof L === "undefined" || !places.length) return;
+    var run = ++runId;
+    mapwrap.classList.remove("hidden");
+    layout.className = "layout";
+    if (!map) {
+      map = L.map("map");
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+      }).addTo(map);
+      layer = L.layerGroup().addTo(map);
+      map.setView([40, 0], 2);
+    }
+    map.invalidateSize();
+    layer.clearLayers();
+    legend.textContent = "";
+    mapstatus.textContent = "Colocando los lugares en el mapa...";
+    var bounds = [];
+    var byDay = {};
+    var count = 0;
+    var list = places.slice(0, 12);
+    for (var i = 0; i < list.length; i++) {
+      if (run !== runId) return;
+      var item = list[i] || {};
+      var q = String(item.lugar || "").slice(0, 120);
+      if (!q) continue;
+      var pos = null;
+      try { pos = await geocode(q); } catch (e) { pos = null; }
+      if (run !== runId) return;
+      if (!pos) continue;
+      count++;
+      var day = parseInt(item.dia, 10) || 1;
+      if (day < 1) day = 1;
+      var icon = L.divIcon({
+        className: "pin",
+        html: "<span style='background:" + dayColor(day) + "'>" + count + "</span>",
+        iconSize: [26, 26],
+        iconAnchor: [13, 13]
+      });
+      var tip = document.createElement("div");
+      tip.textContent = "Día " + day + ": " + q.split(",")[0];
+      L.marker(pos, { icon: icon }).bindPopup(tip).addTo(layer);
+      bounds.push(pos);
+      if (!byDay[day]) byDay[day] = [];
+      byDay[day].push(pos);
+      map.fitBounds(bounds, { padding: [30, 30], maxZoom: 15 });
+    }
+    Object.keys(byDay).forEach(function (d) {
+      if (byDay[d].length > 1) {
+        L.polyline(byDay[d], { color: dayColor(parseInt(d, 10)), weight: 3, opacity: 0.7, dashArray: "6 6" }).addTo(layer);
+      }
+    });
+    fillLegend(byDay);
+    mapstatus.textContent = count
+      ? "Mapa orientativo: las ubicaciones pueden no ser exactas."
+      : "No he podido situar los lugares en el mapa.";
+  }
+
+  function addUser(text) {
+    var div = document.createElement("div");
+    div.className = "user";
+    div.textContent = text;
+    chat.appendChild(div);
+    scrollDown();
+  }
+
+  function addLoading() {
+    var box = document.createElement("div");
+    box.className = "bot";
+    var content = document.createElement("div");
+    content.className = "loadrow";
+    var dots = document.createElement("span");
+    dots.className = "dots";
+    for (var i = 0; i < 3; i++) { dots.appendChild(document.createElement("i")); }
+    var label = document.createElement("span");
+    label.textContent = "Preparando tu ruta...";
+    content.appendChild(dots);
+    content.appendChild(label);
+    box.appendChild(content);
+    chat.appendChild(box);
+    scrollDown();
+    return box;
+  }
+
+  function mkAct(label) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "act";
+    b.textContent = label;
+    return b;
+  }
+
+  function flash(b, now, back) {
+    b.textContent = now;
+    setTimeout(function () { b.textContent = back; }, 1600);
+  }
+
+  function printRoute(box) {
+    var items = chat.children;
+    for (var i = 0; i < items.length; i++) { items[i].classList.remove("print-target"); }
+    box.classList.add("print-target");
+    if (box === lastRouteBox) document.body.classList.add("printmap");
+    else document.body.classList.remove("printmap");
+    if (map) map.invalidateSize();
+    window.print();
+  }
+
+  function addActions(box, text, places) {
+    var row = document.createElement("div");
+    row.className = "actions";
+
+    var copy = mkAct("Copiar ruta");
+    copy.addEventListener("click", function () {
+      navigator.clipboard.writeText(text).then(function () { flash(copy, "¡Copiado!", "Copiar ruta"); });
+    });
+    row.appendChild(copy);
+
+    var pdf = mkAct("Descargar PDF");
+    pdf.addEventListener("click", function () { printRoute(box); });
+    row.appendChild(pdf);
+
+    if (!shareId) {
+      var share = mkAct("Compartir enlace");
+      var msg = document.createElement("span");
+      msg.className = "actmsg";
+      share.addEventListener("click", async function () {
+        share.disabled = true;
+        msg.textContent = "Creando enlace...";
+        try {
+          var res = await fetch("/api/compartir", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: text, places: places })
+          });
+          var data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Error");
+          var link = location.origin + "/r/" + data.id;
+          var shared = false;
+          if (navigator.share) {
+            try { await navigator.share({ title: "Mi ruta en Rutea", url: link }); shared = true; } catch (e) { shared = false; }
+          }
+          if (shared) {
+            msg.textContent = "Enlace compartido (caduca en 90 días).";
+          } else {
+            var copied = false;
+            try { await navigator.clipboard.writeText(link); copied = true; } catch (e) { copied = false; }
+            msg.textContent = copied
+              ? "Enlace copiado. Cualquiera que lo tenga puede ver la ruta; caduca en 90 días."
+              : link;
+          }
+        } catch (err) {
+          msg.textContent = "No se pudo crear el enlace: " + err.message;
+        }
+        share.disabled = false;
+      });
+      row.appendChild(share);
+      row.appendChild(msg);
+    }
+    box.appendChild(row);
+  }
+
+  function addDests(box, dests) {
+    var wrap = document.createElement("div");
+    wrap.className = "dests";
+    dests.slice(0, 4).forEach(function (d) {
+      var name = String((d && d.destino) || "").slice(0, 80);
+      if (!name) return;
+      var card = document.createElement("div");
+      card.className = "dest";
+      var h = document.createElement("div");
+      h.className = "dest-name";
+      h.textContent = name;
+      var why = document.createElement("div");
+      why.className = "dest-why";
+      why.textContent = String(d.encaje || "").slice(0, 220);
+      var cost = document.createElement("div");
+      cost.className = "dest-cost";
+      cost.textContent = d.coste ? "Coste aproximado: " + String(d.coste).slice(0, 40) : "";
+      var go = document.createElement("button");
+      go.type = "button";
+      go.className = "dest-go";
+      go.textContent = "Crear ruta →";
+      go.addEventListener("click", function () {
+        var nd = parseInt(d.dias, 10);
+        var txt = "Hazme la ruta completa " + (nd ? "de " + nd + " días " : "") + "en " + name + ", ajustada a mi presupuesto y mis gustos.";
+        send(txt);
+      });
+      card.appendChild(h);
+      card.appendChild(why);
+      if (d.coste) card.appendChild(cost);
+      card.appendChild(go);
+      wrap.appendChild(card);
+    });
+    box.appendChild(wrap);
+  }
+
+  async function send(text) {
+    document.body.classList.add("started");
+    chips.style.display = "none";
+    finder.classList.add("hidden");
+    addUser(text);
+    messages.push({ role: "user", content: text });
+    btn.disabled = true;
+    var box = addLoading();
+    try {
+      var res = await fetch("/api/ruta", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messages: messages })
+      });
+      var data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Error");
+      var parts = splitReply(data.reply);
+      box.firstChild.className = "content";
+      render(box.firstChild, parts.text);
+      var hist = parts.text;
+      if (parts.dests.length) {
+        addDests(box, parts.dests);
+        var names = parts.dests.map(function (d) { return String((d && d.destino) || ""); }).filter(Boolean);
+        hist = hist + NL + NL + "Destinos propuestos: " + names.join("; ");
+      } else if (parts.places.length || parts.text.indexOf("## ") !== -1) {
+        addActions(box, parts.text, parts.places);
+        lastRouteBox = box;
+      }
+      messages.push({ role: "assistant", content: hist });
+      box.scrollIntoView({ behavior: "smooth", block: "start" });
+      showPlaces(parts.places);
+    } catch (err) {
+      box.className = "bot error";
+      box.firstChild.className = "content";
+      box.firstChild.textContent = "Ha habido un problema: " + err.message;
+      messages.pop();
+    }
+    btn.disabled = false;
+    input.focus();
+  }
+
+  async function loadShared(id) {
+    document.title = "Ruta compartida · Rutea";
+    document.body.classList.add("started");
+    document.body.classList.add("shared");
+    chips.style.display = "none";
+    finder.classList.add("hidden");
+    var box = document.createElement("div");
+    box.className = "bot";
+    box.textContent = "Cargando la ruta...";
+    chat.appendChild(box);
+    try {
+      var res = await fetch("/api/r/" + id);
+      var data = await res.json();
+      if (!res.ok) throw new Error(data.error || "No se encontró la ruta");
+      box.textContent = "";
+      var content = document.createElement("div");
+      box.appendChild(content);
+      render(content, data.text);
+      var places = Array.isArray(data.places) ? data.places : [];
+      addActions(box, data.text, places);
+      lastRouteBox = box;
+      showPlaces(places);
+    } catch (err) {
+      box.className = "bot error";
+      box.textContent = "No he podido abrir esta ruta: " + err.message;
+    }
+    var cta = document.createElement("a");
+    cta.className = "cta";
+    cta.href = "/";
+    cta.textContent = "Crear mi propia ruta con Rutea →";
+    chat.appendChild(cta);
+  }
+
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var text = input.value.trim();
+    if (!text) return;
+    input.value = "";
+    send(text);
+  });
+
+  chips.addEventListener("click", function (e) {
+    var c = e.target.closest(".chip");
+    if (!c) return;
+    if (c.getAttribute("data-finder")) {
+      finder.classList.toggle("hidden");
+      if (!finder.classList.contains("hidden")) document.getElementById("f-budget").focus();
+      return;
+    }
+    send(c.getAttribute("data-q"));
+  });
+
+  tagsBox.addEventListener("click", function (e) {
+    var t = e.target.closest(".tag");
+    if (t) t.classList.toggle("on");
+  });
+
+  finder.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var budget = document.getElementById("f-budget").value.trim();
+    var days = document.getElementById("f-days").value.trim();
+    var from = document.getElementById("f-from").value.trim();
+    var when = document.getElementById("f-when").value.trim();
+    var who = document.getElementById("f-who").value;
+    var tags = Array.prototype.map.call(tagsBox.querySelectorAll(".tag.on"), function (n) {
+      return n.getAttribute("data-v");
+    });
+    var parts = ["No sé a dónde ir y quiero que me propongas destinos."];
+    if (budget) parts.push("Presupuesto total: " + budget + " €.");
+    if (days) parts.push("Días: " + days + ".");
+    if (from) parts.push("Salgo desde: " + from + ".");
+    if (when) parts.push("Época: " + when + ".");
+    if (tags.length) parts.push("Me apetece: " + tags.join(", ") + ".");
+    if (who) parts.push("Viajo " + who + ".");
+    send(parts.join(" "));
+  });
+
+  document.getElementById("newtrip").addEventListener("click", function () {
+    if (shareId) location.href = "/";
+    else location.reload();
+  });
+
+  var path = location.pathname;
+  if (path.indexOf("/r/") === 0) {
+    var sid = path.slice(3).split("/")[0];
+    if (/^[a-z0-9]{6,16}$/.test(sid)) {
+      shareId = sid;
+      loadShared(sid);
+    }
+  }
+</script>
+</body>
+</html>`;
+
+const CHAT_LIMIT = 10;
+const SHARE_LIMIT = 10;
+const SHARE_TTL = 60 * 60 * 24 * 90;
+const WINDOW_MS = 60 * 60 * 1000;
+
+function makeLimiter(limit) {
+  const hits = new Map();
+  return function (ip) {
+    const now = Date.now();
+    if (hits.size > 5000) {
+      for (const [key, entry] of hits) {
+        if (now - entry.start > WINDOW_MS) hits.delete(key);
+      }
+      if (hits.size > 5000) hits.clear();
+    }
+    const entry = hits.get(ip);
+    if (!entry || now - entry.start > WINDOW_MS) {
+      hits.set(ip, { start: now, count: 1 });
+      return false;
+    }
+    entry.count++;
+    return entry.count > limit;
+  };
+}
+
+const chatLimiter = makeLimiter(CHAT_LIMIT);
+const shareLimiter = makeLimiter(SHARE_LIMIT);
+
+function json(obj, status) {
+  return new Response(JSON.stringify(obj), {
+    status: status || 200,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function newId() {
+  const chars = "abcdefghijkmnpqrstuvwxyz23456789";
+  const bytes = new Uint8Array(10);
+  crypto.getRandomValues(bytes);
+  let id = "";
+  for (let i = 0; i < bytes.length; i++) {
+    id += chars[bytes[i] % chars.length];
+  }
+  return id;
+}
+
+async function askGroq(env, messages) {
+  const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: "Bearer " + env.GROQ_API_KEY,
+    },
+    body: JSON.stringify({
+      model: MODEL,
+      messages: [{ role: "system", content: SYSTEM }].concat(messages),
+      temperature: 0.7,
+      max_tokens: 3500,
+    }),
+  });
+  if (!r.ok) {
+    const detail = await r.text();
+    throw new Error("Groq " + r.status + ": " + detail.slice(0, 200));
+  }
+  const data = await r.json();
+  const text = data.choices && data.choices[0] && data.choices[0].message
+    ? data.choices[0].message.content
+    : "";
+  if (!text) throw new Error("Groq sin respuesta");
+  return text;
+}
+
+async function askCloudflare(env, messages) {
+  if (!env.AI) throw new Error("Falta la conexión AI");
+  const errors = [];
+  for (const model of FALLBACK_MODELS) {
+    try {
+      const out = await env.AI.run(model, {
+        messages: [{ role: "system", content: SYSTEM }].concat(messages),
+        max_tokens: 1800,
+      });
+      const text = out && out.response
+        ? out.response
+        : out && out.choices && out.choices[0] && out.choices[0].message
+          ? out.choices[0].message.content
+          : "";
+      if (text) return text;
+      errors.push(model + ": sin respuesta");
+    } catch (e) {
+      errors.push(model + ": " + e.message);
+    }
+  }
+  throw new Error(errors.join(" ; "));
+}
+
+async function handleRuta(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch (e) {
+    return json({ error: "Petición no válida" }, 400);
+  }
+
+  const messages = (Array.isArray(body.messages) ? body.messages : [])
+    .slice(-10)
+    .map(function (m) {
+      return {
+        role: m.role === "assistant" ? "assistant" : "user",
+        content: String(m.content || "").slice(0, 1500),
+      };
+    });
+
+  if (messages.length === 0) {
+    return json({ error: "Falta el mensaje" }, 400);
+  }
+
+  try {
+    const reply = await askGroq(env, messages);
+    return json({ reply: reply });
+  } catch (e1) {
+    console.error("Fallo Groq:", e1.message);
+    try {
+      const reply = await askCloudflare(env, messages);
+      return json({ reply: reply });
+    } catch (e2) {
+      console.error("Fallo Cloudflare:", e2.message);
+      return json({ error: "El servicio de IA no está disponible ahora mismo. Inténtalo de nuevo en unos minutos." }, 503);
+    }
+  }
+}
+
+async function handleCompartir(request, env) {
+  if (!env.RUTAS) {
+    return json({ error: "Compartir no está disponible todavía." }, 503);
+  }
+  const len = parseInt(request.headers.get("Content-Length") || "0", 10);
+  if (len > 60000) {
+    return json({ error: "La ruta es demasiado grande." }, 413);
+  }
+  let body;
+  try {
+    body = await request.json();
+  } catch (e) {
+    return json({ error: "Petición no válida" }, 400);
+  }
+  const text = typeof body.text === "string" ? body.text.trim() : "";
+  if (text.length < 20 || text.length > 20000) {
+    return json({ error: "La ruta no es válida." }, 400);
+  }
+  const places = (Array.isArray(body.places) ? body.places : [])
+    .slice(0, 12)
+    .map(function (p) {
+      const day = parseInt(p && p.dia, 10) || 1;
+      return {
+        lugar: String((p && p.lugar) || "").slice(0, 120),
+        dia: Math.min(30, Math.max(1, day)),
+      };
+    })
+    .filter(function (p) {
+      return p.lugar;
+    });
+  const id = newId();
+  try {
+    await env.RUTAS.put(id, JSON.stringify({ text: text, places: places, created: Date.now() }), {
+      expirationTtl: SHARE_TTL,
+    });
+  } catch (e) {
+    console.error("Fallo KV:", e.message);
+    return json({ error: "No se pudo guardar la ruta ahora mismo." }, 503);
+  }
+  return json({ id: id });
+}
+
+async function handleVerRuta(id, env) {
+  if (!env.RUTAS) {
+    return json({ error: "Compartir no está disponible." }, 503);
+  }
+  if (!/^[a-z0-9]{6,16}$/.test(id)) {
+    return json({ error: "Enlace no válido" }, 400);
+  }
+  let raw;
+  try {
+    raw = await env.RUTAS.get(id);
+  } catch (e) {
+    return json({ error: "No se pudo leer la ruta ahora mismo." }, 503);
+  }
+  if (!raw) {
+    return json({ error: "Esta ruta no existe o ha caducado." }, 404);
+  }
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch (e) {
+    return json({ error: "La ruta está dañada." }, 500);
+  }
+  return json({ text: data.text, places: data.places });
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const ip = request.headers.get("CF-Connecting-IP") || "desconocida";
+
+    if (request.method === "POST" && url.pathname === "/api/ruta") {
+      if (chatLimiter(ip)) {
+        return json({ error: "Has llegado al límite de " + CHAT_LIMIT + " mensajes por hora. Vuelve a intentarlo más tarde." }, 429);
+      }
+      return handleRuta(request, env);
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/compartir") {
+      if (shareLimiter(ip)) {
+        return json({ error: "Has creado demasiados enlaces. Inténtalo más tarde." }, 429);
+      }
+      return handleCompartir(request, env);
+    }
+
+    if (request.method === "GET" && url.pathname.indexOf("/api/r/") === 0) {
+      return handleVerRuta(url.pathname.slice(7), env);
+    }
+
+    return new Response(HTML, {
+      headers: { "Content-Type": "text/html; charset=UTF-8" },
+    });
+  },
+};
