@@ -1,0 +1,10 @@
+name = "mi-worker"
+main = "index.js"
+compatibility_date = "2026-12-09"
+
+[[kv_namespaces]]
+binding = "RUTAS"
+id = "09b335809fc54a67a0cbf45875f2d73a"
+
+[ai]
+binding = "AI"
