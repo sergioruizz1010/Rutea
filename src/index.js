@@ -930,27 +930,44 @@ async function handleVerRuta(id, env) {
   return json({ text: data.text, places: data.places });
 }
 
+function withCors(response) {
+  const headers = new Headers(response.headers);
+  headers.set("Access-Control-Allow-Origin", "https://sergioruizz1010.github.io");
+  headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  headers.set("Access-Control-Allow-Headers", "Content-Type");
+  headers.set("Vary", "Origin");
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: headers,
+  });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const ip = request.headers.get("CF-Connecting-IP") || "desconocida";
 
+    if (url.pathname.startsWith("/api/") && request.method === "OPTIONS") {
+      return withCors(new Response(null, { status: 204 }));
+    }
+
     if (request.method === "POST" && url.pathname === "/api/ruta") {
       if (chatLimiter(ip)) {
-        return json({ error: "Has llegado al límite de " + CHAT_LIMIT + " mensajes por hora. Vuelve a intentarlo más tarde." }, 429);
+        return withCors(json({ error: "Has llegado al límite de " + CHAT_LIMIT + " mensajes por hora. Vuelve a intentarlo más tarde." }, 429));
       }
-      return handleRuta(request, env);
+      return withCors(await handleRuta(request, env));
     }
 
     if (request.method === "POST" && url.pathname === "/api/compartir") {
       if (shareLimiter(ip)) {
-        return json({ error: "Has creado demasiados enlaces. Inténtalo más tarde." }, 429);
+        return withCors(json({ error: "Has creado demasiados enlaces. Inténtalo más tarde." }, 429));
       }
-      return handleCompartir(request, env);
+      return withCors(await handleCompartir(request, env));
     }
 
     if (request.method === "GET" && url.pathname.indexOf("/api/r/") === 0) {
-      return handleVerRuta(url.pathname.slice(7), env);
+      return withCors(await handleVerRuta(url.pathname.slice(7), env));
     }
 
     return new Response(HTML, {
