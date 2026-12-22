@@ -1,5 +1,8 @@
 const MODEL = "openai/gpt-oss-20b";
 
+// IA principal rápida; las IAs anteriores quedan como respaldo.
+const PRIMARY_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast";
+
 const FALLBACK_MODELS = [
   "@cf/meta/llama-3.2-3b-instruct",
   "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
@@ -885,22 +888,26 @@ async function askGroq(env, messages) {
   return text;
 }
 
-async function askCloudflare(env, messages) {
+async function askCloudflareModel(env, model, messages) {
   if (!env.AI) throw new Error("Falta la conexión AI");
+  const out = await env.AI.run(model, {
+    messages: [{ role: "system", content: SYSTEM }].concat(messages),
+    max_tokens: 1800,
+  });
+  const text = out && out.response
+    ? out.response
+    : out && out.choices && out.choices[0] && out.choices[0].message
+      ? out.choices[0].message.content
+      : "";
+  if (!text) throw new Error(model + ": sin respuesta");
+  return text;
+}
+
+async function askCloudflare(env, messages) {
   const errors = [];
   for (const model of FALLBACK_MODELS) {
     try {
-      const out = await env.AI.run(model, {
-        messages: [{ role: "system", content: SYSTEM }].concat(messages),
-        max_tokens: 1800,
-      });
-      const text = out && out.response
-        ? out.response
-        : out && out.choices && out.choices[0] && out.choices[0].message
-          ? out.choices[0].message.content
-          : "";
-      if (text) return text;
-      errors.push(model + ": sin respuesta");
+      return await askCloudflareModel(env, model, messages);
     } catch (e) {
       errors.push(model + ": " + e.message);
     }
@@ -1008,10 +1015,19 @@ async function handleRuta(request, env) {
   try {
     let reply;
     try {
-      reply = await askGroq(env, messages);
-    } catch (e1) {
-      console.error("Fallo Groq:", e1.message);
-      reply = await askCloudflare(env, messages);
+      // Primera opción: modelo rápido de baja latencia.
+      reply = await askCloudflareModel(env, PRIMARY_MODEL, messages);
+    } catch (primaryError) {
+      console.error("Fallo IA principal rápida:", primaryError.message);
+      try {
+        // Segunda opción: Groq, si está configurado.
+        if (!env.GROQ_API_KEY) throw new Error("Groq no está configurado");
+        reply = await askGroq(env, messages);
+      } catch (groqError) {
+        console.error("Fallo Groq (respaldo):", groqError.message);
+        // Tercera opción: modelos Cloudflare que ya utilizaba Rutea.
+        reply = await askCloudflare(env, messages);
+      }
     }
     const outputTokens = Math.max(1, Math.ceil(String(reply).length / 4));
     const updatedUsage = await writeUsage(env, usage, inputTokens + outputTokens);
