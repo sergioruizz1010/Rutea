@@ -1111,6 +1111,15 @@ export default {
       return withCors(new Response(null, { status: 204 }));
     }
 
+    if (request.method === "GET" && url.pathname === "/api/health") {
+      return withCors(json({
+        ok: true,
+        service: "Rutea API",
+        bindings: { ai: !!env.AI, kv: !!env.RUTAS },
+        groqConfigured: !!env.GROQ_API_KEY
+      }));
+    }
+
     if (request.method === "GET" && url.pathname === "/api/usage") {
       return withCors(await handleUsage(request, env));
     }
