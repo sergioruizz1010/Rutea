@@ -963,8 +963,13 @@ function estimateTokens(messages) {
 }
 
 async function handleUsage(request, env) {
-  const usage = await readUsage(request, env);
-  return json({ used: usage.used, limit: usage.limit, remaining: usage.remaining, plan: usage.plan, month: usage.month, estimate: true });
+  try {
+    const usage = await readUsage(request, env);
+    return json({ used: usage.used, limit: usage.limit, remaining: usage.remaining, plan: usage.plan, month: usage.month, estimate: true });
+  } catch (e) {
+    console.error("Error leyendo el uso:", e.message);
+    return json({ error: "No se pudo consultar el contador de tokens. Inténtalo de nuevo." }, 503);
+  }
 }
 
 async function handleRuta(request, env) {
@@ -988,7 +993,13 @@ async function handleRuta(request, env) {
     return json({ error: "Falta el mensaje" }, 400);
   }
 
-  const usage = await readUsage(request, env);
+  let usage;
+  try {
+    usage = await readUsage(request, env);
+  } catch (e) {
+    console.error("Error leyendo el uso:", e.message);
+    return json({ error: "No se pudo consultar el contador de tokens. Inténtalo de nuevo." }, 503);
+  }
   const inputTokens = estimateTokens(messages);
   if (inputTokens > usage.remaining || usage.remaining <= 0) {
     return json({ error: "Has agotado los tokens gratuitos de este mes. Tu saldo se renovará el próximo mes.", usage: { used: usage.used, limit: usage.limit, remaining: usage.remaining, plan: usage.plan, month: usage.month } }, 429);
@@ -1080,7 +1091,7 @@ async function handleVerRuta(id, env) {
 
 function withCors(response) {
   const headers = new Headers(response.headers);
-  headers.set("Access-Control-Allow-Origin", "https://sergioruizz1010.github.io");
+  headers.set("Access-Control-Allow-Origin", "*");
   headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   headers.set("Access-Control-Allow-Headers", "Content-Type");
   headers.set("Vary", "Origin");
