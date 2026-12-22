@@ -297,21 +297,32 @@
     "sb_publishable_E3xRrQaytdv4xCoSBGyQgg_RAzFW5vi"
   );
 
+  async function apiAuthHeaders(extra) {
+    var headers = Object.assign({}, extra || {});
+    try {
+      var sessionResult = await supabaseClient.auth.getSession();
+      var accessToken = sessionResult && sessionResult.data && sessionResult.data.session && sessionResult.data.session.access_token;
+      if (accessToken) headers.Authorization = "Bearer " + accessToken;
+    } catch (e) {}
+    return headers;
+  }
+
   function renderUsage(data) {
     if (!data) return;
     usageState = data;
     var used = Number(data.used || 0);
     var limit = Number(data.limit || 1000);
     var remaining = Math.max(0, limit - used);
-    document.getElementById("usage-count").textContent = used.toLocaleString("es-ES") + " / " + limit.toLocaleString("es-ES") + " tokens";
-    document.getElementById("usage-remaining").textContent = "· " + remaining.toLocaleString("es-ES") + " disponibles este mes";
-    document.getElementById("usage-fill").style.width = Math.min(100, used / limit * 100) + "%";
-    document.getElementById("usage-plan").textContent = data.plan === "premium" ? "Premium" : "Free";
+    var owner = data.plan === "owner";
+    document.getElementById("usage-count").textContent = owner ? "∞ tokens" : used.toLocaleString("es-ES") + " / " + limit.toLocaleString("es-ES") + " tokens";
+    document.getElementById("usage-remaining").textContent = owner ? "· Uso ilimitado" : "· " + remaining.toLocaleString("es-ES") + " disponibles este mes";
+    document.getElementById("usage-fill").style.width = owner ? "0%" : Math.min(100, used / limit * 100) + "%";
+    document.getElementById("usage-plan").textContent = owner ? "Owner" : (data.plan === "premium" ? "Premium" : "Free");
   }
 
   async function refreshUsage() {
     try {
-      var response = await fetch(API_BASE + "/api/usage");
+      var response = await fetch(API_BASE + "/api/usage", { headers: await apiAuthHeaders() });
       var data = await response.json();
       if (response.ok) renderUsage(data);
     } catch (e) { console.warn("No se pudo actualizar el contador de tokens", e); }
@@ -787,7 +798,7 @@
     try {
       var res = await fetch(API_BASE + "/api/ruta", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: await apiAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ messages: messages })
       });
       var data = await res.json();
