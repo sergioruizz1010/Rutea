@@ -1186,28 +1186,28 @@ function detectPremiumFeature(messages) {
   const lastUser = messages.slice().reverse().find(function (m) { return m.role === "user"; });
   if (!lastUser) return "";
   const value = String(lastUser.content || "");
-  const t = value.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
+  const t = value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
-  if (/\\b(compara|comparar|comparacion|comparativa)\\b/.test(t) &&
-      /\\b(destino|destinos|viaje|viajes|ruta|rutas|propuesta|propuestas|opcion|opciones|alternativa|alternativas|presupuesto)\\b/.test(t)) {
+  if (/\b(compara|comparar|comparacion|comparativa)\b/.test(t) &&
+      /\b(destino|destinos|viaje|viajes|ruta|rutas|propuesta|propuestas|opcion|opciones|alternativa|alternativas|presupuesto)\b/.test(t)) {
     return "comparar propuestas";
   }
-  if (/\\b(amplia|ampliar|avanzado|avanzada)\\b/.test(t) &&
-      /\\b(itinerario|ruta|viaje)\\b/.test(t) &&
-      /\\b(ultimo|horarios|alternativas|desplazamiento|llueva|lluvia)\\b/.test(t)) {
+  if (/\b(amplia|ampliar|avanzado|avanzada)\b/.test(t) &&
+      /\b(itinerario|ruta|viaje)\b/.test(t) &&
+      /\b(ultimo|horarios|alternativas|desplazamiento|llueva|lluvia)\b/.test(t)) {
     return "itinerarios avanzados";
   }
-  if (/\\b(modifica|modificar|edita|editar|cambia|cambiar)\\b/.test(t) &&
-      /\\b(dia|jornada)\\b/.test(t) &&
-      /\\b(solo|un|una|concreto|especifico|manteniendo|resto)\\b/.test(t)) {
+  if (/\b(modifica|modificar|edita|editar|cambia|cambiar)\b/.test(t) &&
+      /\b(dia|jornada)\b/.test(t) &&
+      /\b(solo|un|una|concreto|especifico|manteniendo|resto)\b/.test(t)) {
     return "editar días concretos";
   }
-  if (/\\b(planifica|planificar|organiza|organizar)\\b/.test(t) &&
-      /\\b(grupo|familia|amigos)\\b/.test(t) &&
-      /\\b(viaje|viajar|presupuesto|preferencias)\\b/.test(t)) {
+  if (/\b(planifica|planificar|organiza|organizar)\b/.test(t) &&
+      /\b(grupo|familia|amigos)\b/.test(t) &&
+      /\b(viaje|viajar|presupuesto|preferencias)\b/.test(t)) {
     return "planificación para grupos";
   }
-  if (/\\b(presupuesto detallado|desglosa el presupuesto|desglose detallado|comparar gastos|compara gastos)\\b/.test(t)) {
+  if (/\b(presupuesto detallado|desglosa el presupuesto|desglose detallado|comparar gastos|compara gastos)\b/.test(t)) {
     return "presupuestos detallados";
   }
   return "";
