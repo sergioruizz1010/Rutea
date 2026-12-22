@@ -770,11 +770,11 @@
     });
     row.appendChild(copy);
 
-    var pdf = mkAct("Descargar PDF");
-    pdf.addEventListener("click", function () { printRoute(box); });
-    row.appendChild(pdf);
-
     if (isPremiumPreviewUser()) {
+      var pdf = mkAct("Descargar PDF");
+      pdf.addEventListener("click", function () { printRoute(box); });
+      row.appendChild(pdf);
+
       var save = mkAct("Guardar viaje");
       save.addEventListener("click", function () { savePremiumTrip(text); flash(save, "¡Guardado!", "Guardar viaje"); });
       row.appendChild(save);
