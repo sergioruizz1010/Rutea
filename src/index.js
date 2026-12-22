@@ -1207,7 +1207,7 @@ function detectPremiumFeature(messages) {
       /\b(viaje|viajar|presupuesto|preferencias)\b/.test(t)) {
     return "planificación para grupos";
   }
-  if (/\b(presupuesto detallado|desglosa el presupuesto|desglose detallado|comparar gastos|compara gastos)\b/.test(t)) {
+  if (/\b(presupuesto detallado|desglosa el presupuesto|desglosa detalladamente el presupuesto|desglose detallado|desglose del presupuesto|comparar gastos|compara gastos|coste por persona|costo por persona)\b/.test(t)) {
     return "presupuestos detallados";
   }
   return "";
