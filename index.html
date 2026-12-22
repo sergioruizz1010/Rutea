@@ -897,8 +897,40 @@
   });
 
   document.getElementById("newtrip").addEventListener("click", function () {
-    if (shareId) location.href = location.pathname;
-    else location.reload();
+    if (shareId) {
+      location.href = "/";
+      return;
+    }
+
+    // Empezar otro viaje sin recargar la página ni reinicializar el contador.
+    runId++;
+    messages = [];
+    lastRouteBox = null;
+    chat.textContent = "";
+    chips.style.display = "";
+    finder.classList.add("hidden");
+    finder.reset();
+    tagsBox.querySelectorAll(".tag.on").forEach(function (tag) {
+      tag.classList.remove("on");
+    });
+    input.value = "";
+    btn.disabled = false;
+    document.body.classList.remove("started");
+    mapwrap.classList.add("hidden");
+    layout.className = "layout nomap";
+    if (layer) layer.clearLayers();
+    legend.textContent = "";
+    mapstatus.textContent = "";
+    if (map) {
+      map.remove();
+      map = null;
+      layer = null;
+    }
+    // El saldo se conserva; solo se vuelve a consultar el mismo contador del servidor.
+    renderUsage(usageState);
+    refreshUsage();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    input.focus();
   });
 
   var sid = new URLSearchParams(location.search).get("r") || "";
