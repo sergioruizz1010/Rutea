@@ -996,7 +996,7 @@ const HTML = `<!DOCTYPE html>
 </body>
 </html>`;
 
-const CHAT_LIMIT = 10;
+const CHAT_LIMIT = 30;
 const SHARE_LIMIT = 10;
 const SHARE_TTL = 60 * 60 * 24 * 90;
 const WINDOW_MS = 60 * 60 * 1000;
