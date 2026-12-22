@@ -233,12 +233,13 @@ const HTML = `<!DOCTYPE html>
     <div class="welcome-notice" id="welcome-notice" role="status"></div>
     <div class="welcome-divider">ELIGE TU PLAN</div>
     <div class="plan-preview">
-      <div class="plan-mini"><span class="plan-tag">Empieza aquí</span><strong>Free</strong><b>10.000</b><small>tokens al mes<br>Chat y rutas con IA</small></div>
+      <div class="plan-mini"><span class="plan-tag">Empieza aquí</span><strong>Free</strong><b>1.000</b><small>tokens al mes<br>Chat y rutas con IA</small></div>
       <div class="plan-mini premium"><span class="plan-tag">Más posibilidades</span><strong>Premium</strong><b>100.000</b><small>tokens al mes<br>Más capacidad y ventajas</small></div>
     </div>
     <p class="welcome-foot">El acceso con cuenta y las suscripciones se habilitarán cuando se conecten los servicios de autenticación y pagos. Puedes probar ahora el plan gratuito como invitado.</p>
   </section>
 </div>
+<div class="accountbar hidden" id="accountbar"><div><div class="usage-copy"><strong id="usage-count">0 / 1.000 tokens</strong> <span id="usage-remaining">· 1.000 disponibles</span></div><div class="usage-meter"><span id="usage-fill"></span></div></div><div class="account-user"><span id="account-email">Invitado</span><button id="signout-button" type="button" style="display:none">Cerrar sesión</button></div><div class="account-plan">Plan <strong id="usage-plan">Free</strong></div></div>
 <header class="hero">
   <div class="brand">
     <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
@@ -255,7 +256,7 @@ const HTML = `<!DOCTYPE html>
   <button class="newtrip" type="button" id="newtrip">+ Nuevo viaje</button>
 </header>
 <main>
-  <div class="accountbar hidden" id="accountbar"><div><div class="usage-copy"><strong id="usage-count">0 / 10.000 tokens</strong> <span id="usage-remaining">· 10.000 disponibles</span></div><div class="usage-meter"><span id="usage-fill"></span></div></div><div class="account-user"><span id="account-email">Invitado</span><button id="signout-button" type="button" style="display:none">Cerrar sesión</button></div><div class="account-plan">Plan <strong id="usage-plan">Free</strong></div></div>
+  
   <div class="printhead">Rutea · Ruta creada con IA. Comprueba horarios y precios antes de viajar.</div>
   <div class="layout nomap" id="layout">
     <section>
@@ -320,7 +321,7 @@ const HTML = `<!DOCTYPE html>
 <script>
   var API_BASE = "https://rutas-viaje.jrlucha5.workers.dev";
   var messages = [];
-  var usageState = { used: 0, limit: 10000, plan: "free" };
+  var usageState = { used: 0, limit: 1000, plan: "free" };
   var welcome = document.getElementById("welcome");
   var accountbar = document.getElementById("accountbar");
   var welcomeNotice = document.getElementById("welcome-notice");
@@ -340,7 +341,7 @@ const HTML = `<!DOCTYPE html>
     if (!data) return;
     usageState = data;
     var used = Number(data.used || 0);
-    var limit = Number(data.limit || 10000);
+    var limit = Number(data.limit || 1000);
     var remaining = Math.max(0, limit - used);
     document.getElementById("usage-count").textContent = used.toLocaleString("es-ES") + " / " + limit.toLocaleString("es-ES") + " tokens";
     document.getElementById("usage-remaining").textContent = "· " + remaining.toLocaleString("es-ES") + " disponibles este mes";
@@ -1052,7 +1053,7 @@ async function askCloudflare(env, messages) {
 }
 
 
-const FREE_MONTHLY_TOKENS = 10000;
+const FREE_MONTHLY_TOKENS = 1000;
 const PREMIUM_MONTHLY_TOKENS = 100000;
 
 async function usageIdentity(request) {
