@@ -176,9 +176,46 @@ const HTML = `<!DOCTYPE html>
     #map { height:340px; }
     .day { break-inside:avoid; }
   }
+
+  .welcome-screen{position:fixed;inset:0;z-index:3000;display:grid;grid-template-columns:1.05fr .95fr;gap:40px;align-items:center;padding:clamp(24px,6vw,88px);overflow:auto;background:radial-gradient(ellipse at 18% 18%,rgba(79,70,229,.24),transparent 38%),radial-gradient(ellipse at 82% 78%,rgba(6,182,212,.16),transparent 35%),#080b14;color:#f5f7ff}
+  .welcome-screen.off{display:none}.welcome-left{max-width:660px}.welcome-brand{display:flex;align-items:center;gap:12px;font-size:1.5rem;font-weight:850;letter-spacing:-.04em;margin-bottom:clamp(42px,8vh,90px)}.welcome-brand-mark{display:grid;place-items:center;width:42px;height:42px;border-radius:14px;background:linear-gradient(135deg,#4f46e5,#06b6d4);font-size:23px}
+  .welcome-eyebrow{color:#8e9cff;text-transform:uppercase;letter-spacing:.18em;font-size:.72rem;font-weight:800}.welcome-title{font-size:clamp(2.7rem,6.2vw,5.7rem);line-height:.98;letter-spacing:-.075em;margin:16px 0 20px;max-width:700px}.welcome-title span{background:linear-gradient(100deg,#9b9eff,#67d9e8);color:transparent;background-clip:text}.welcome-copy{color:#aab3c8;font-size:1.05rem;line-height:1.7;max-width:490px}.welcome-points{display:flex;flex-wrap:wrap;gap:10px;margin-top:30px}.welcome-pill{border:1px solid #293148;border-radius:999px;padding:9px 13px;color:#c5cce0;font-size:.82rem;background:#111827aa}
+  .welcome-panel{width:100%;max-width:510px;justify-self:end;border:1px solid #273149;background:linear-gradient(155deg,#151d2d,#0e1420);border-radius:26px;padding:clamp(22px,3vw,34px);box-shadow:0 28px 90px #0008}.welcome-panel h2{font-size:1.65rem;letter-spacing:-.04em;margin:0 0 8px}.welcome-muted{color:#9ba6bd;font-size:.9rem;line-height:1.5}.welcome-actions{display:grid;gap:10px;margin:22px 0 18px}.welcome-btn{width:100%;border:1px solid #35415a;border-radius:13px;padding:14px 16px;font:inherit;font-weight:700;cursor:pointer;background:#202a3c;color:#f5f7ff}.welcome-btn.primary{border:0;background:linear-gradient(110deg,#5b55ec,#168ca9);color:white}.welcome-btn:disabled{opacity:.55;cursor:not-allowed}.welcome-divider{display:flex;align-items:center;gap:12px;color:#71809a;font-size:.75rem;margin:17px 0}.welcome-divider:before,.welcome-divider:after{content:"";height:1px;background:#2b3549;flex:1}
+  .plan-preview{display:grid;grid-template-columns:1fr 1fr;gap:10px}.plan-mini{border:1px solid #2b3549;border-radius:15px;padding:14px;background:#101827}.plan-mini.premium{border-color:#665cc2;background:linear-gradient(145deg,#211f3b,#13192a)}.plan-mini strong{display:block;font-size:.9rem}.plan-mini b{display:block;font-size:1.35rem;margin:9px 0 3px;letter-spacing:-.04em}.plan-mini small{color:#a1acc1;line-height:1.5}.plan-tag{display:inline-block;font-size:.65rem;letter-spacing:.08em;text-transform:uppercase;color:#a8a5ff;margin-bottom:6px}.welcome-foot{color:#78859d;font-size:.72rem;line-height:1.5;margin:16px 0 0}
+  .accountbar{max-width:1100px;margin:4px auto 16px;padding:13px 16px;border:1px solid var(--border);border-radius:15px;background:var(--card);display:flex;align-items:center;justify-content:space-between;gap:16px;box-shadow:var(--shadow)}.accountbar.hidden{display:none}.usage-copy{font-size:.82rem;color:var(--muted)}.usage-copy strong{color:var(--text)}.usage-meter{width:min(230px,35vw);height:7px;background:var(--border);border-radius:99px;overflow:hidden;margin-top:7px}.usage-meter span{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--brand),var(--brand2));border-radius:99px;transition:width .25s}.account-plan{font-size:.75rem;border:1px solid var(--border);border-radius:999px;padding:7px 11px;color:var(--muted);white-space:nowrap}.account-plan strong{color:var(--text)}.welcome-notice{font-size:.8rem;color:#c9d2e6;min-height:18px;text-align:center;margin-top:9px}
+  @media(max-width:850px){.welcome-screen{grid-template-columns:1fr;gap:30px;align-content:start;padding:25px 18px}.welcome-brand{margin-bottom:38px}.welcome-left{max-width:620px}.welcome-title{font-size:clamp(2.8rem,13vw,4.4rem)}.welcome-panel{justify-self:center;max-width:560px}.welcome-points{margin-top:20px}}
+  @media(max-width:430px){.plan-preview{grid-template-columns:1fr 1fr;gap:7px}.plan-mini{padding:11px}.plan-mini b{font-size:1.1rem}.accountbar{align-items:flex-start}.usage-meter{width:42vw}}
+
 </style>
 </head>
 <body>
+
+<div class="welcome-screen" id="welcome">
+  <section class="welcome-left">
+    <div class="welcome-brand"><span class="welcome-brand-mark">✦</span> Rutea</div>
+    <div class="welcome-eyebrow">Travel smarter · Explore further</div>
+    <h1 class="welcome-title">The world is yours.<br><span>We plan the way.</span></h1>
+    <p class="welcome-copy">Convierte una idea en un viaje real. Rutas día a día, mapas y presupuestos pensados alrededor de ti.</p>
+    <div class="welcome-points"><span class="welcome-pill">✦ Itinerarios con IA</span><span class="welcome-pill">⌖ Mapas interactivos</span><span class="welcome-pill">€ Presupuesto completo</span></div>
+  </section>
+  <section class="welcome-panel">
+    <div class="welcome-eyebrow">Tu próxima aventura empieza aquí</div>
+    <h2>Bienvenido a Rutea</h2>
+    <p class="welcome-muted">Entra para empezar a diseñar tu próximo viaje.</p>
+    <div class="welcome-actions">
+      <button class="welcome-btn primary" id="guest-access" type="button">Explorar Rutea gratis <span aria-hidden="true">→</span></button>
+      <button class="welcome-btn" id="login-placeholder" type="button">Iniciar sesión</button>
+      <button class="welcome-btn" id="signup-placeholder" type="button">Crear una cuenta</button>
+    </div>
+    <div class="welcome-notice" id="welcome-notice" role="status"></div>
+    <div class="welcome-divider">ELIGE TU PLAN</div>
+    <div class="plan-preview">
+      <div class="plan-mini"><span class="plan-tag">Empieza aquí</span><strong>Free</strong><b>10.000</b><small>tokens al mes<br>Chat y rutas con IA</small></div>
+      <div class="plan-mini premium"><span class="plan-tag">Más posibilidades</span><strong>Premium</strong><b>100.000</b><small>tokens al mes<br>Más capacidad y ventajas</small></div>
+    </div>
+    <p class="welcome-foot">El acceso con cuenta y las suscripciones se habilitarán cuando se conecten los servicios de autenticación y pagos. Puedes probar ahora el plan gratuito como invitado.</p>
+  </section>
+</div>
 <header class="hero">
   <div class="brand">
     <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
@@ -195,6 +232,7 @@ const HTML = `<!DOCTYPE html>
   <button class="newtrip" type="button" id="newtrip">+ Nuevo viaje</button>
 </header>
 <main>
+  <div class="accountbar hidden" id="accountbar"><div><div class="usage-copy"><strong id="usage-count">0 / 10.000 tokens</strong> <span id="usage-remaining">· 10.000 disponibles</span></div><div class="usage-meter"><span id="usage-fill"></span></div></div><div class="account-plan">Plan <strong id="usage-plan">Free</strong></div></div>
   <div class="printhead">Rutea · Ruta creada con IA. Comprueba horarios y precios antes de viajar.</div>
   <div class="layout nomap" id="layout">
     <section>
@@ -256,7 +294,48 @@ const HTML = `<!DOCTYPE html>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <script>
+  var API_BASE = "https://rutas-viaje.jrlucha5.workers.dev";
   var messages = [];
+  var usageState = { used: 0, limit: 10000, plan: "free" };
+  var welcome = document.getElementById("welcome");
+  var accountbar = document.getElementById("accountbar");
+  var welcomeNotice = document.getElementById("welcome-notice");
+  var guestMode = false;
+
+  function renderUsage(data) {
+    if (!data) return;
+    usageState = data;
+    var used = Number(data.used || 0);
+    var limit = Number(data.limit || 10000);
+    var remaining = Math.max(0, limit - used);
+    document.getElementById("usage-count").textContent = used.toLocaleString("es-ES") + " / " + limit.toLocaleString("es-ES") + " tokens";
+    document.getElementById("usage-remaining").textContent = "· " + remaining.toLocaleString("es-ES") + " disponibles este mes";
+    document.getElementById("usage-fill").style.width = Math.min(100, used / limit * 100) + "%";
+    document.getElementById("usage-plan").textContent = data.plan === "premium" ? "Premium" : "Free";
+  }
+
+  async function refreshUsage() {
+    try {
+      var response = await fetch(API_BASE + "/api/usage");
+      var data = await response.json();
+      if (response.ok) renderUsage(data);
+    } catch (e) { console.warn("No se pudo actualizar el contador de tokens", e); }
+  }
+
+  function enterGuest() {
+    guestMode = true;
+    welcome.classList.add("off");
+    accountbar.classList.remove("hidden");
+    refreshUsage();
+    input.focus();
+  }
+
+  document.getElementById("guest-access").addEventListener("click", enterGuest);
+  function showAuthNotice() {
+    welcomeNotice.textContent = "El inicio de sesión y la creación de cuentas estarán disponibles al conectar la autenticación. Puedes probar Rutea gratis como invitado.";
+  }
+  document.getElementById("login-placeholder").addEventListener("click", showAuthNotice);
+  document.getElementById("signup-placeholder").addEventListener("click", showAuthNotice);
   var chat = document.getElementById("chat");
   var chips = document.getElementById("chips");
   var finder = document.getElementById("finder");
@@ -530,7 +609,7 @@ const HTML = `<!DOCTYPE html>
         share.disabled = true;
         msg.textContent = "Creando enlace...";
         try {
-          var res = await fetch("/api/compartir", {
+          var res = await fetch(API_BASE + "/api/compartir", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ text: text, places: places })
@@ -606,13 +685,14 @@ const HTML = `<!DOCTYPE html>
     btn.disabled = true;
     var box = addLoading();
     try {
-      var res = await fetch("/api/ruta", {
+      var res = await fetch(API_BASE + "/api/ruta", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messages: messages })
       });
       var data = await res.json();
       if (!res.ok) throw new Error(data.error || "Error");
+      if (data.usage) renderUsage(data.usage);
       var parts = splitReply(data.reply);
       box.firstChild.className = "content";
       render(box.firstChild, parts.text);
@@ -639,6 +719,7 @@ const HTML = `<!DOCTYPE html>
   }
 
   async function loadShared(id) {
+    welcome.classList.add("off");
     document.title = "Ruta compartida · Rutea";
     document.body.classList.add("started");
     document.body.classList.add("shared");
@@ -649,7 +730,7 @@ const HTML = `<!DOCTYPE html>
     box.textContent = "Cargando la ruta...";
     chat.appendChild(box);
     try {
-      var res = await fetch("/api/r/" + id);
+      var res = await fetch(API_BASE + "/api/r/" + id);
       var data = await res.json();
       if (!res.ok) throw new Error(data.error || "No se encontró la ruta");
       box.textContent = "";
@@ -827,6 +908,65 @@ async function askCloudflare(env, messages) {
   throw new Error(errors.join(" ; "));
 }
 
+
+const FREE_MONTHLY_TOKENS = 10000;
+const PREMIUM_MONTHLY_TOKENS = 100000;
+
+async function usageIdentity(request) {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
+  const bytes = new Uint8Array(digest);
+  return Array.from(bytes).map(function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+}
+
+function currentUsageMonth() {
+  return new Date().toISOString().slice(0, 7);
+}
+
+async function readUsage(request, env) {
+  const month = currentUsageMonth();
+  const identity = await usageIdentity(request);
+  const key = "usage:" + identity + ":" + month;
+  let record = { used: 0, plan: "free" };
+  if (env.RUTAS) {
+    const raw = await env.RUTAS.get(key);
+    if (raw) {
+      try { record = JSON.parse(raw); } catch (e) { record = { used: 0, plan: "free" }; }
+    }
+  }
+  const plan = record.plan === "premium" ? "premium" : "free";
+  const limit = plan === "premium" ? PREMIUM_MONTHLY_TOKENS : FREE_MONTHLY_TOKENS;
+  const used = Math.max(0, Number(record.used) || 0);
+  return { key: key, month: month, used: used, limit: limit, remaining: Math.max(0, limit - used), plan: plan };
+}
+
+async function writeUsage(env, usage, tokens) {
+  if (!env.RUTAS) return usage;
+  const next = {
+    used: Math.min(usage.limit, usage.used + Math.max(0, Math.ceil(tokens))),
+    plan: usage.plan
+  };
+  await env.RUTAS.put(usage.key, JSON.stringify(next), { expirationTtl: 35 * 24 * 60 * 60 });
+  return {
+    used: next.used,
+    limit: usage.limit,
+    remaining: Math.max(0, usage.limit - next.used),
+    plan: usage.plan,
+    month: usage.month
+  };
+}
+
+function estimateTokens(messages) {
+  return Math.max(1, Math.ceil(messages.reduce(function (sum, m) {
+    return sum + String(m.content || "").length;
+  }, 0) / 4));
+}
+
+async function handleUsage(request, env) {
+  const usage = await readUsage(request, env);
+  return json({ used: usage.used, limit: usage.limit, remaining: usage.remaining, plan: usage.plan, month: usage.month, estimate: true });
+}
+
 async function handleRuta(request, env) {
   let body;
   try {
@@ -848,18 +988,26 @@ async function handleRuta(request, env) {
     return json({ error: "Falta el mensaje" }, 400);
   }
 
+  const usage = await readUsage(request, env);
+  const inputTokens = estimateTokens(messages);
+  if (inputTokens > usage.remaining || usage.remaining <= 0) {
+    return json({ error: "Has agotado los tokens gratuitos de este mes. Tu saldo se renovará el próximo mes.", usage: { used: usage.used, limit: usage.limit, remaining: usage.remaining, plan: usage.plan, month: usage.month } }, 429);
+  }
+
   try {
-    const reply = await askGroq(env, messages);
-    return json({ reply: reply });
-  } catch (e1) {
-    console.error("Fallo Groq:", e1.message);
+    let reply;
     try {
-      const reply = await askCloudflare(env, messages);
-      return json({ reply: reply });
-    } catch (e2) {
-      console.error("Fallo Cloudflare:", e2.message);
-      return json({ error: "El servicio de IA no está disponible ahora mismo. Inténtalo de nuevo en unos minutos." }, 503);
+      reply = await askGroq(env, messages);
+    } catch (e1) {
+      console.error("Fallo Groq:", e1.message);
+      reply = await askCloudflare(env, messages);
     }
+    const outputTokens = Math.max(1, Math.ceil(String(reply).length / 4));
+    const updatedUsage = await writeUsage(env, usage, inputTokens + outputTokens);
+    return json({ reply: reply, usage: updatedUsage, token_estimate: { input: inputTokens, output: outputTokens } });
+  } catch (e) {
+    console.error("Fallo IA:", e.message);
+    return json({ error: "El servicio de IA no está disponible ahora mismo. Inténtalo de nuevo en unos minutos." }, 503);
   }
 }
 
@@ -950,6 +1098,10 @@ export default {
 
     if (url.pathname.startsWith("/api/") && request.method === "OPTIONS") {
       return withCors(new Response(null, { status: 204 }));
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/usage") {
+      return withCors(await handleUsage(request, env));
     }
 
     if (request.method === "POST" && url.pathname === "/api/ruta") {
