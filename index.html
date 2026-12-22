@@ -198,10 +198,10 @@
     <div class="welcome-notice" id="welcome-notice" role="status"></div>
     <div class="welcome-divider">ELIGE TU PLAN</div>
     <div class="plan-preview">
-      <div class="plan-mini"><span class="plan-tag">Empieza aquí</span><strong>Free</strong><b>1.000</b><small>tokens al mes<br>Chat y rutas con IA</small></div>
-      <div class="plan-mini premium"><span class="plan-tag">Más posibilidades</span><strong>Premium</strong><b>100.000</b><small>tokens al mes<br>Más capacidad y ventajas</small></div>
+      <div class="plan-mini"><span class="plan-tag">Empieza aquí</span><strong>Free</strong><b>1.000</b><small>tokens al mes<br>Chat con IA, rutas y mapas</small></div>
+      <div class="plan-mini premium"><span class="plan-tag">Más posibilidades</span><strong>Premium</strong><b>100.000</b><small>tokens al mes<br>Herramientas avanzadas y ventajas exclusivas</small></div>
     </div>
-    <p class="welcome-foot">El acceso con cuenta y las suscripciones se habilitarán cuando se conecten los servicios de autenticación y pagos. Puedes probar ahora el plan gratuito como invitado.</p>
+    <p class="welcome-foot">La vista previa Premium está activada en la cuenta propietaria. Los pagos y las suscripciones todavía no están conectados.</p>
   </section>
 </div>
 <div class="accountbar hidden" id="accountbar"><div><div class="usage-copy"><strong id="usage-count">0 / 1.000 tokens</strong> <span id="usage-remaining">· 1.000 disponibles</span></div><div class="usage-meter"><span id="usage-fill"></span></div></div><div class="account-user"><span id="account-email">Invitado</span><button class="premium-launch" id="premium-open" type="button" style="display:none">✦ Centro Premium</button><button id="signout-button" type="button" style="display:none">Cerrar sesión</button></div><div class="account-plan">Plan <strong id="usage-plan">Free</strong></div></div>
@@ -336,7 +336,7 @@
     document.getElementById("usage-count").textContent = owner ? "∞ tokens" : used.toLocaleString("es-ES") + " / " + limit.toLocaleString("es-ES") + " tokens";
     document.getElementById("usage-remaining").textContent = owner ? "· Uso ilimitado" : "· " + remaining.toLocaleString("es-ES") + " disponibles este mes";
     document.getElementById("usage-fill").style.width = owner ? "0%" : Math.min(100, used / limit * 100) + "%";
-    document.getElementById("usage-plan").textContent = owner ? "Owner" : (data.plan === "premium" ? "Premium" : "Free");
+    document.getElementById("usage-plan").textContent = owner ? "Premium" : (data.plan === "premium" ? "Premium" : "Free");
   }
 
   async function refreshUsage() {
