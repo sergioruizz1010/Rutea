@@ -1343,7 +1343,8 @@ export default {
     }
 
     if (request.method === "POST" && url.pathname === "/api/ruta") {
-      if (chatLimiter(ip)) {
+      const requesterEmail = await verifiedAccountEmail(request);
+      if (requesterEmail !== OWNER_EMAIL && chatLimiter(ip)) {
         return withCors(json({ error: "Has llegado al límite de " + CHAT_LIMIT + " mensajes por hora. Vuelve a intentarlo más tarde." }, 429));
       }
       return withCors(await handleRuta(request, env));
