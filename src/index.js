@@ -337,21 +337,32 @@ const HTML = `<!DOCTYPE html>
     "sb_publishable_E3xRrQaytdv4xCoSBGyQgg_RAzFW5vi"
   );
 
+  async function apiAuthHeaders(extra) {
+    var headers = Object.assign({}, extra || {});
+    try {
+      var sessionResult = await supabaseClient.auth.getSession();
+      var accessToken = sessionResult && sessionResult.data && sessionResult.data.session && sessionResult.data.session.access_token;
+      if (accessToken) headers.Authorization = "Bearer " + accessToken;
+    } catch (e) {}
+    return headers;
+  }
+
   function renderUsage(data) {
     if (!data) return;
     usageState = data;
     var used = Number(data.used || 0);
     var limit = Number(data.limit || 1000);
     var remaining = Math.max(0, limit - used);
-    document.getElementById("usage-count").textContent = used.toLocaleString("es-ES") + " / " + limit.toLocaleString("es-ES") + " tokens";
-    document.getElementById("usage-remaining").textContent = "· " + remaining.toLocaleString("es-ES") + " disponibles este mes";
-    document.getElementById("usage-fill").style.width = Math.min(100, used / limit * 100) + "%";
-    document.getElementById("usage-plan").textContent = data.plan === "premium" ? "Premium" : "Free";
+    var owner = data.plan === "owner";
+    document.getElementById("usage-count").textContent = owner ? "∞ tokens" : used.toLocaleString("es-ES") + " / " + limit.toLocaleString("es-ES") + " tokens";
+    document.getElementById("usage-remaining").textContent = owner ? "· Uso ilimitado" : "· " + remaining.toLocaleString("es-ES") + " disponibles este mes";
+    document.getElementById("usage-fill").style.width = owner ? "0%" : Math.min(100, used / limit * 100) + "%";
+    document.getElementById("usage-plan").textContent = owner ? "Owner" : (data.plan === "premium" ? "Premium" : "Free");
   }
 
   async function refreshUsage() {
     try {
-      var response = await fetch(API_BASE + "/api/usage");
+      var response = await fetch(API_BASE + "/api/usage", { headers: await apiAuthHeaders() });
       var data = await response.json();
       if (response.ok) renderUsage(data);
     } catch (e) { console.warn("No se pudo actualizar el contador de tokens", e); }
@@ -827,7 +838,7 @@ const HTML = `<!DOCTYPE html>
     try {
       var res = await fetch(API_BASE + "/api/ruta", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: await apiAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ messages: messages })
       });
       var data = await res.json();
@@ -1087,6 +1098,26 @@ async function askCloudflare(env, messages) {
 
 const FREE_MONTHLY_TOKENS = 1000;
 const PREMIUM_MONTHLY_TOKENS = 100000;
+const OWNER_EMAIL = "jrlucha5@gmail.com";
+const SUPABASE_URL = "https://bngynsymychwuqqlqygx.supabase.co";
+const SUPABASE_PUBLIC_KEY = "sb_publishable_E3xRrQaytdv4xCoSBGyQgg_RAzFW5vi";
+const OWNER_MONTHLY_LIMIT = 1000000000000;
+
+async function verifiedAccountEmail(request) {
+  const authorization = request.headers.get("Authorization") || "";
+  if (!authorization.startsWith("Bearer ")) return "";
+  try {
+    const response = await fetch(SUPABASE_URL + "/auth/v1/user", {
+      headers: { "apikey": SUPABASE_PUBLIC_KEY, "Authorization": authorization }
+    });
+    if (!response.ok) return "";
+    const user = await response.json();
+    return String(user.email || "").trim().toLowerCase();
+  } catch (e) {
+    console.error("No se pudo verificar la sesión:", e.message);
+    return "";
+  }
+}
 
 async function usageIdentity(request) {
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
@@ -1101,7 +1132,9 @@ function currentUsageMonth() {
 
 async function readUsage(request, env) {
   const month = currentUsageMonth();
-  const identity = await usageIdentity(request);
+  const email = await verifiedAccountEmail(request);
+  const isOwner = email === OWNER_EMAIL;
+  const identity = isOwner ? "owner-jrlucha5" : await usageIdentity(request);
   const key = "usage:" + identity + ":" + month;
   let record = { used: 0, plan: "free" };
   if (env.RUTAS) {
@@ -1110,8 +1143,8 @@ async function readUsage(request, env) {
       try { record = JSON.parse(raw); } catch (e) { record = { used: 0, plan: "free" }; }
     }
   }
-  const plan = record.plan === "premium" ? "premium" : "free";
-  const limit = plan === "premium" ? PREMIUM_MONTHLY_TOKENS : FREE_MONTHLY_TOKENS;
+  const plan = isOwner ? "owner" : (record.plan === "premium" ? "premium" : "free");
+  const limit = plan === "owner" ? OWNER_MONTHLY_LIMIT : (plan === "premium" ? PREMIUM_MONTHLY_TOKENS : FREE_MONTHLY_TOKENS);
   const used = Math.max(0, Number(record.used) || 0);
   return { key: key, month: month, used: used, limit: limit, remaining: Math.max(0, limit - used), plan: plan };
 }
