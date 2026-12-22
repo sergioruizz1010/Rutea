@@ -374,7 +374,7 @@
   function savePremiumTrip(text) {
     if (!isPremiumPreviewUser()) return;
     var items = readPremiumSaved();
-    items.unshift({title: text.split("\\n").find(function(x){return x.trim();}) || "Viaje guardado", text:text.slice(0,12000), date:new Date().toISOString()});
+    items.unshift({title: text.split("\n").find(function(x){return x.trim();}) || "Viaje guardado", text:text.slice(0,12000), date:new Date().toISOString()});
     localStorage.setItem(premiumSavedKey,JSON.stringify(items.slice(0,50)));
     document.getElementById("premium-status").textContent = "Viaje guardado en este navegador.";
   }
