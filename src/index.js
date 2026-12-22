@@ -38,6 +38,23 @@ CUANDO EL USUARIO NO SABE A DÓNDE IR (da presupuesto, días, época, ciudad de 
 
 Si te preguntan por algo que no tiene que ver con viajes, redirige amablemente al tema de viajes.`;
 
+function systemForPlan(plan) {
+  if (plan === "owner" || plan === "premium") return SYSTEM;
+  return SYSTEM + `
+
+PLAN GRATUITO — LÍMITES OBLIGATORIOS:
+- La versión gratuita sí puede crear una ruta normal completa día a día, incluir un mapa y dar un presupuesto general aproximado.
+- No realices itinerarios avanzados o ampliaciones especiales con horarios detallados, alternativas adicionales o planes de contingencia.
+- No compares destinos, viajes, propuestas ni versiones entre sí.
+- No modifiques una jornada concreta conservando el resto del itinerario.
+- No hagas planificación avanzada para grupos con recopilación y combinación de preferencias compartidas.
+- No generes comparativas ni desgloses avanzados de presupuestos.
+- Si el usuario pide una de esas funciones, explica brevemente que está incluida en Premium y ofrece crear o mantener una ruta básica gratuita. No entregues parcialmente el resultado Premium.
+- No consideres Premium una simple ruta normal por el hecho de que el usuario viaje acompañado o mencione un presupuesto.`;
+}
+
+
+
 const HTML = `<!DOCTYPE html>
 <html lang="es">
 <head>
@@ -1042,7 +1059,7 @@ function newId() {
   return id;
 }
 
-async function askGroq(env, messages) {
+async function askGroq(env, messages, plan) {
   const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
     headers: {
@@ -1051,7 +1068,7 @@ async function askGroq(env, messages) {
     },
     body: JSON.stringify({
       model: MODEL,
-      messages: [{ role: "system", content: SYSTEM }].concat(messages),
+      messages: [{ role: "system", content: systemForPlan(plan) }].concat(messages),
       temperature: 0.7,
       max_tokens: 3500,
     }),
@@ -1068,10 +1085,10 @@ async function askGroq(env, messages) {
   return text;
 }
 
-async function askCloudflareModel(env, model, messages) {
+async function askCloudflareModel(env, model, messages, plan) {
   if (!env.AI) throw new Error("Falta la conexión AI");
   const out = await env.AI.run(model, {
-    messages: [{ role: "system", content: SYSTEM }].concat(messages),
+    messages: [{ role: "system", content: systemForPlan(plan) }].concat(messages),
     max_tokens: 1800,
   });
   const text = out && out.response
@@ -1083,11 +1100,11 @@ async function askCloudflareModel(env, model, messages) {
   return text;
 }
 
-async function askCloudflare(env, messages) {
+async function askCloudflare(env, messages, plan) {
   const errors = [];
   for (const model of FALLBACK_MODELS) {
     try {
-      return await askCloudflareModel(env, model, messages);
+      return await askCloudflareModel(env, model, messages, plan);
     } catch (e) {
       errors.push(model + ": " + e.message);
     }
@@ -1165,6 +1182,37 @@ async function writeUsage(env, usage, tokens) {
   };
 }
 
+function detectPremiumFeature(messages) {
+  const lastUser = messages.slice().reverse().find(function (m) { return m.role === "user"; });
+  if (!lastUser) return "";
+  const value = String(lastUser.content || "");
+  const t = value.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
+
+  if (/\\b(compara|comparar|comparacion|comparativa)\\b/.test(t) &&
+      /\\b(destino|destinos|viaje|viajes|ruta|rutas|propuesta|propuestas|opcion|opciones|alternativa|alternativas|presupuesto)\\b/.test(t)) {
+    return "comparar propuestas";
+  }
+  if (/\\b(amplia|ampliar|avanzado|avanzada)\\b/.test(t) &&
+      /\\b(itinerario|ruta|viaje)\\b/.test(t) &&
+      /\\b(ultimo|horarios|alternativas|desplazamiento|llueva|lluvia)\\b/.test(t)) {
+    return "itinerarios avanzados";
+  }
+  if (/\\b(modifica|modificar|edita|editar|cambia|cambiar)\\b/.test(t) &&
+      /\\b(dia|jornada)\\b/.test(t) &&
+      /\\b(solo|un|una|concreto|especifico|manteniendo|resto)\\b/.test(t)) {
+    return "editar días concretos";
+  }
+  if (/\\b(planifica|planificar|organiza|organizar)\\b/.test(t) &&
+      /\\b(grupo|familia|amigos)\\b/.test(t) &&
+      /\\b(viaje|viajar|presupuesto|preferencias)\\b/.test(t)) {
+    return "planificación para grupos";
+  }
+  if (/\\b(presupuesto detallado|desglosa el presupuesto|desglose detallado|comparar gastos|compara gastos)\\b/.test(t)) {
+    return "presupuestos detallados";
+  }
+  return "";
+}
+
 function estimateTokens(messages) {
   return Math.max(1, Math.ceil(messages.reduce(function (sum, m) {
     return sum + String(m.content || "").length;
@@ -1209,6 +1257,15 @@ async function handleRuta(request, env) {
     console.error("Error leyendo el uso:", e.message);
     return json({ error: "No se pudo consultar el contador de tokens. Inténtalo de nuevo." }, 503);
   }
+  const premiumFeature = detectPremiumFeature(messages);
+  if (premiumFeature && usage.plan !== "owner" && usage.plan !== "premium") {
+    return json({
+      error: "Esa herramienta es exclusiva de Rutea Premium. Con Free puedes seguir creando rutas completas, con mapa y presupuesto general.",
+      premium_required: true,
+      feature: premiumFeature
+    }, 403);
+  }
+
   const inputTokens = estimateTokens(messages);
   if (inputTokens > usage.remaining || usage.remaining <= 0) {
     return json({ error: "Has agotado los tokens gratuitos de este mes. Tu saldo se renovará el próximo mes.", usage: { used: usage.used, limit: usage.limit, remaining: usage.remaining, plan: usage.plan, month: usage.month } }, 429);
@@ -1218,17 +1275,17 @@ async function handleRuta(request, env) {
     let reply;
     try {
       // Primera opción: modelo rápido de baja latencia.
-      reply = await askCloudflareModel(env, PRIMARY_MODEL, messages);
+      reply = await askCloudflareModel(env, PRIMARY_MODEL, messages, usage.plan);
     } catch (primaryError) {
       console.error("Fallo IA principal rápida:", primaryError.message);
       try {
         // Segunda opción: Groq, si está configurado.
         if (!env.GROQ_API_KEY) throw new Error("Groq no está configurado");
-        reply = await askGroq(env, messages);
+        reply = await askGroq(env, messages, usage.plan);
       } catch (groqError) {
         console.error("Fallo Groq (respaldo):", groqError.message);
         // Tercera opción: modelos Cloudflare que ya utilizaba Rutea.
-        reply = await askCloudflare(env, messages);
+        reply = await askCloudflare(env, messages, usage.plan);
       }
     }
     const outputTokens = Math.max(1, Math.ceil(String(reply).length / 4));
