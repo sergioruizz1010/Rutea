@@ -186,6 +186,16 @@ const HTML = `<!DOCTYPE html>
   .welcome-panel{width:100%;max-width:510px;justify-self:end;border:1px solid #273149;background:linear-gradient(155deg,#151d2d,#0e1420);border-radius:26px;padding:clamp(22px,3vw,34px);box-shadow:0 28px 90px #0008}.welcome-panel h2{font-size:1.65rem;letter-spacing:-.04em;margin:0 0 8px}.welcome-muted{color:#9ba6bd;font-size:.9rem;line-height:1.5}.welcome-actions{display:grid;gap:10px;margin:22px 0 18px}.welcome-btn{width:100%;border:1px solid #35415a;border-radius:13px;padding:14px 16px;font:inherit;font-weight:700;cursor:pointer;background:#202a3c;color:#f5f7ff}.welcome-btn.primary{border:0;background:linear-gradient(110deg,#5b55ec,#168ca9);color:white}.welcome-btn:disabled{opacity:.55;cursor:not-allowed}.welcome-divider{display:flex;align-items:center;gap:12px;color:#71809a;font-size:.75rem;margin:17px 0}.welcome-divider:before,.welcome-divider:after{content:"";height:1px;background:#2b3549;flex:1}
   .plan-preview{display:grid;grid-template-columns:1fr 1fr;gap:10px}.plan-mini{border:1px solid #2b3549;border-radius:15px;padding:14px;background:#101827}.plan-mini.premium{border-color:#665cc2;background:linear-gradient(145deg,#211f3b,#13192a)}.plan-mini strong{display:block;font-size:.9rem}.plan-mini b{display:block;font-size:1.35rem;margin:9px 0 3px;letter-spacing:-.04em}.plan-mini small{color:#a1acc1;line-height:1.5}.plan-tag{display:inline-block;font-size:.65rem;letter-spacing:.08em;text-transform:uppercase;color:#a8a5ff;margin-bottom:6px}.welcome-foot{color:#78859d;font-size:.72rem;line-height:1.5;margin:16px 0 0}
   .accountbar{max-width:1100px;margin:4px auto 16px;padding:13px 16px;border:1px solid var(--border);border-radius:15px;background:var(--card);display:flex;align-items:center;justify-content:space-between;gap:16px;box-shadow:var(--shadow)}.accountbar.hidden{display:none}.usage-copy{font-size:.82rem;color:var(--muted)}.usage-copy strong{color:var(--text)}.usage-meter{width:min(230px,35vw);height:7px;background:var(--border);border-radius:99px;overflow:hidden;margin-top:7px}.usage-meter span{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--brand),var(--brand2));border-radius:99px;transition:width .25s}.account-plan{font-size:.75rem;border:1px solid var(--border);border-radius:999px;padding:7px 11px;color:var(--muted);white-space:nowrap}.account-plan strong{color:var(--text)}.welcome-notice{font-size:.8rem;color:#c9d2e6;min-height:18px;text-align:center;margin-top:9px}
+  .auth-form{display:none;margin:18px 0 8px;padding:16px;border:1px solid #35415a;border-radius:16px;background:#0b1220}
+  .auth-form.open{display:grid;gap:11px}.auth-form label{display:grid;gap:6px;color:#aab5ca;font-size:.82rem}
+  .auth-form input{width:100%;padding:12px 13px;border:1px solid #35415a;border-radius:10px;background:#111b2c;color:#f5f7ff;font:inherit;min-width:0}
+  .auth-form input:focus{outline:2px solid #6c75ed;outline-offset:1px}
+  .auth-submit{width:100%;border:0;border-radius:11px;padding:13px;background:linear-gradient(110deg,#5b55ec,#168ca9);color:#fff;font:inherit;font-weight:750;cursor:pointer}
+  .auth-links{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .auth-link{border:0;background:transparent;color:#9da8ff;font:inherit;font-size:.8rem;cursor:pointer;padding:4px 0}
+  .auth-status{min-height:18px;color:#b9c7df;font-size:.82rem;line-height:1.45}
+  .account-user{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:.8rem;color:var(--muted)}
+  .account-user button{border:1px solid var(--border);border-radius:9px;background:transparent;color:var(--text);padding:7px 10px;cursor:pointer;font:inherit}
   @media(max-width:850px){.welcome-screen{grid-template-columns:1fr;gap:30px;align-content:start;padding:25px 18px}.welcome-brand{margin-bottom:38px}.welcome-left{max-width:620px}.welcome-title{font-size:clamp(2.8rem,13vw,4.4rem)}.welcome-panel{justify-self:center;max-width:560px}.welcome-points{margin-top:20px}}
   @media(max-width:430px){.plan-preview{grid-template-columns:1fr 1fr;gap:7px}.plan-mini{padding:11px}.plan-mini b{font-size:1.1rem}.accountbar{align-items:flex-start}.usage-meter{width:42vw}}
 
@@ -210,6 +220,16 @@ const HTML = `<!DOCTYPE html>
       <button class="welcome-btn" id="login-placeholder" type="button">Iniciar sesión</button>
       <button class="welcome-btn" id="signup-placeholder" type="button">Crear una cuenta</button>
     </div>
+    <form class="auth-form" id="auth-form">
+      <label id="auth-email-label">Correo electrónico<input id="auth-email" type="email" autocomplete="email" placeholder="tu@correo.com" required></label>
+      <label id="auth-password-label">Contraseña<input id="auth-password" type="password" autocomplete="current-password" minlength="8" placeholder="Mínimo 8 caracteres" required></label>
+      <button class="auth-submit" id="auth-submit" type="submit">Entrar</button>
+      <div class="auth-links">
+        <button class="auth-link" id="auth-forgot" type="button">¿Has olvidado tu contraseña?</button>
+        <button class="auth-link" id="auth-back" type="button">Volver</button>
+      </div>
+      <div class="auth-status" id="auth-status" role="status" aria-live="polite"></div>
+    </form>
     <div class="welcome-notice" id="welcome-notice" role="status"></div>
     <div class="welcome-divider">ELIGE TU PLAN</div>
     <div class="plan-preview">
@@ -235,7 +255,7 @@ const HTML = `<!DOCTYPE html>
   <button class="newtrip" type="button" id="newtrip">+ Nuevo viaje</button>
 </header>
 <main>
-  <div class="accountbar hidden" id="accountbar"><div><div class="usage-copy"><strong id="usage-count">0 / 10.000 tokens</strong> <span id="usage-remaining">· 10.000 disponibles</span></div><div class="usage-meter"><span id="usage-fill"></span></div></div><div class="account-plan">Plan <strong id="usage-plan">Free</strong></div></div>
+  <div class="accountbar hidden" id="accountbar"><div><div class="usage-copy"><strong id="usage-count">0 / 10.000 tokens</strong> <span id="usage-remaining">· 10.000 disponibles</span></div><div class="usage-meter"><span id="usage-fill"></span></div></div><div class="account-user"><span id="account-email">Invitado</span><button id="signout-button" type="button" style="display:none">Cerrar sesión</button></div><div class="account-plan">Plan <strong id="usage-plan">Free</strong></div></div>
   <div class="printhead">Rutea · Ruta creada con IA. Comprueba horarios y precios antes de viajar.</div>
   <div class="layout nomap" id="layout">
     <section>
@@ -296,6 +316,7 @@ const HTML = `<!DOCTYPE html>
   <p class="note">Rutea usa IA y puede equivocarse: comprueba horarios y precios antes de viajar. No escribas datos personales: tus mensajes se procesan con servicios de terceros (IA y mapas).</p>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.102.0/dist/umd/supabase.min.js"></script>
 <script>
   var API_BASE = "https://rutas-viaje.jrlucha5.workers.dev";
   var messages = [];
@@ -303,7 +324,17 @@ const HTML = `<!DOCTYPE html>
   var welcome = document.getElementById("welcome");
   var accountbar = document.getElementById("accountbar");
   var welcomeNotice = document.getElementById("welcome-notice");
+  var authForm = document.getElementById("auth-form");
+  var authEmail = document.getElementById("auth-email");
+  var authPassword = document.getElementById("auth-password");
+  var authStatus = document.getElementById("auth-status");
+  var authMode = "login";
   var guestMode = false;
+  var currentUser = null;
+  var supabaseClient = window.supabase.createClient(
+    "https://bngynsymychwuqqlqygx.supabase.co",
+    "sb_publishable_E3xRrQaytdv4xCoSBGyQgg_RAzFW5vi"
+  );
 
   function renderUsage(data) {
     if (!data) return;
@@ -325,20 +356,125 @@ const HTML = `<!DOCTYPE html>
     } catch (e) { console.warn("No se pudo actualizar el contador de tokens", e); }
   }
 
-  function enterGuest() {
-    guestMode = true;
+  function enterApp(user) {
+    currentUser = user || null;
+    guestMode = !currentUser;
     welcome.classList.add("off");
     accountbar.classList.remove("hidden");
+    document.getElementById("account-email").textContent = currentUser ? (currentUser.email || "Cuenta conectada") : "Modo invitado";
+    document.getElementById("signout-button").style.display = currentUser ? "inline-block" : "none";
     refreshUsage();
     input.focus();
   }
 
+  function enterGuest() { enterApp(null); }
   document.getElementById("guest-access").addEventListener("click", enterGuest);
-  function showAuthNotice() {
-    welcomeNotice.textContent = "El inicio de sesión y la creación de cuentas estarán disponibles al conectar la autenticación. Puedes probar Rutea gratis como invitado.";
+
+  function setAuthMode(mode) {
+    authMode = mode;
+    authForm.classList.add("open");
+    authStatus.textContent = "";
+    document.getElementById("auth-email-label").style.display = mode === "update" ? "none" : "grid";
+    document.getElementById("auth-password-label").style.display = mode === "reset" ? "none" : "grid";
+    authEmail.required = mode !== "update";
+    authPassword.required = mode !== "reset";
+    authPassword.autocomplete = mode === "update" ? "new-password" : "current-password";
+    document.getElementById("auth-submit").textContent =
+      mode === "signup" ? "Crear cuenta" :
+      mode === "reset" ? "Enviar enlace" :
+      mode === "update" ? "Guardar contraseña nueva" : "Entrar";
+    document.getElementById("auth-forgot").style.display = mode === "login" ? "inline" : "none";
+    document.getElementById("auth-back").textContent = mode === "login" ? "Cerrar" : "Volver";
+    if (mode !== "update") authEmail.focus();
+    else authPassword.focus();
   }
-  document.getElementById("login-placeholder").addEventListener("click", showAuthNotice);
-  document.getElementById("signup-placeholder").addEventListener("click", showAuthNotice);
+
+  function showAuth(mode) {
+    welcomeNotice.textContent = "";
+    setAuthMode(mode);
+  }
+  document.getElementById("login-placeholder").addEventListener("click", function () { showAuth("login"); });
+  document.getElementById("signup-placeholder").addEventListener("click", function () { showAuth("signup"); });
+  document.getElementById("auth-forgot").addEventListener("click", function () { showAuth("reset"); });
+  document.getElementById("auth-back").addEventListener("click", function () {
+    authForm.classList.remove("open");
+    authStatus.textContent = "";
+    authMode = "login";
+  });
+
+  authForm.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    var email = authEmail.value.trim();
+    var password = authPassword.value;
+    var submit = document.getElementById("auth-submit");
+    submit.disabled = true;
+    authStatus.textContent = "Un momento...";
+    try {
+      var result;
+      if (authMode === "signup") {
+        result = await supabaseClient.auth.signUp({
+          email: email,
+          password: password,
+          options: { emailRedirectTo: location.origin + location.pathname }
+        });
+        if (result.error) throw result.error;
+        if (result.data.session) {
+          authStatus.textContent = "Cuenta creada. Entrando...";
+          enterApp(result.data.user);
+        } else {
+          authStatus.textContent = "Te hemos enviado un correo para confirmar la cuenta. Confírmalo y después inicia sesión.";
+        }
+      } else if (authMode === "login") {
+        result = await supabaseClient.auth.signInWithPassword({ email: email, password: password });
+        if (result.error) throw result.error;
+        authStatus.textContent = "Sesión iniciada.";
+        enterApp(result.data.user);
+      } else if (authMode === "reset") {
+        result = await supabaseClient.auth.resetPasswordForEmail(email, {
+          redirectTo: location.origin + location.pathname
+        });
+        if (result.error) throw result.error;
+        authStatus.textContent = "Si el correo está registrado, recibirás un enlace para restablecer la contraseña.";
+      } else if (authMode === "update") {
+        result = await supabaseClient.auth.updateUser({ password: password });
+        if (result.error) throw result.error;
+        authStatus.textContent = "Contraseña actualizada. Ya puedes continuar.";
+        enterApp(result.data.user);
+      }
+    } catch (error) {
+      authStatus.textContent = error && error.message ? error.message : "No se ha podido completar la operación.";
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  document.getElementById("signout-button").addEventListener("click", async function () {
+    var result = await supabaseClient.auth.signOut();
+    if (result.error) {
+      authStatus.textContent = result.error.message;
+      return;
+    }
+    currentUser = null;
+    accountbar.classList.add("hidden");
+    welcome.classList.remove("off");
+    authForm.classList.remove("open");
+    authStatus.textContent = "Has cerrado sesión.";
+  });
+
+  supabaseClient.auth.onAuthStateChange(function (event, session) {
+    if (event === "PASSWORD_RECOVERY") {
+      accountbar.classList.add("hidden");
+      welcome.classList.remove("off");
+      showAuth("update");
+      authStatus.textContent = "Elige una contraseña nueva para tu cuenta.";
+    } else if (session && event === "SIGNED_IN") {
+      enterApp(session.user);
+    }
+  });
+
+  supabaseClient.auth.getSession().then(function (result) {
+    if (result.data && result.data.session) enterApp(result.data.session.user);
+  });
   var chat = document.getElementById("chat");
   var chips = document.getElementById("chips");
   var finder = document.getElementById("finder");
