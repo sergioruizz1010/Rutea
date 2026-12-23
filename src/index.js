@@ -39,18 +39,7 @@ CUANDO EL USUARIO NO SABE A DÓNDE IR (da presupuesto, días, época, ciudad de 
 Si te preguntan por algo que no tiene que ver con viajes, redirige amablemente al tema de viajes.`;
 
 function systemForPlan(plan) {
-  if (plan === "owner" || plan === "premium") return SYSTEM;
-  return SYSTEM + `
-
-PLAN GRATUITO — LÍMITES OBLIGATORIOS:
-- La versión gratuita sí puede crear una ruta normal completa día a día, incluir un mapa y dar un presupuesto general aproximado.
-- No realices itinerarios avanzados o ampliaciones especiales con horarios detallados, alternativas adicionales o planes de contingencia.
-- No compares destinos, viajes, propuestas ni versiones entre sí.
-- No modifiques una jornada concreta conservando el resto del itinerario.
-- No hagas planificación avanzada para grupos con recopilación y combinación de preferencias compartidas.
-- No generes comparativas ni desgloses avanzados de presupuestos.
-- Si el usuario pide una de esas funciones, explica brevemente que está incluida en Premium y ofrece crear o mantener una ruta básica gratuita. No entregues parcialmente el resultado Premium.
-- No consideres Premium una simple ruta normal por el hecho de que el usuario viaje acompañado o mencione un presupuesto.`;
+  return SYSTEM;
 }
 
 
@@ -201,7 +190,6 @@ const HTML = `<!DOCTYPE html>
   .welcome-screen.off{display:none}.welcome-left{max-width:660px}.welcome-brand{display:flex;align-items:center;gap:12px;font-size:1.5rem;font-weight:850;letter-spacing:-.04em;margin-bottom:clamp(42px,8vh,90px)}.welcome-brand-mark{display:grid;place-items:center;width:42px;height:42px;border-radius:14px;background:linear-gradient(135deg,#4f46e5,#06b6d4);font-size:23px}
   .welcome-eyebrow{color:#8e9cff;text-transform:uppercase;letter-spacing:.18em;font-size:.72rem;font-weight:800}.welcome-title{font-size:clamp(2.7rem,6.2vw,5.7rem);line-height:.98;letter-spacing:-.075em;margin:16px 0 20px;max-width:700px}.welcome-title span{background:linear-gradient(100deg,#9b9eff,#67d9e8);color:transparent;background-clip:text}.welcome-copy{color:#aab3c8;font-size:1.05rem;line-height:1.7;max-width:490px}.welcome-points{display:flex;flex-wrap:wrap;gap:10px;margin-top:30px}.welcome-pill{border:1px solid #293148;border-radius:999px;padding:9px 13px;color:#c5cce0;font-size:.82rem;background:#111827aa}
   .welcome-panel{width:100%;max-width:510px;justify-self:end;border:1px solid #273149;background:linear-gradient(155deg,#151d2d,#0e1420);border-radius:26px;padding:clamp(22px,3vw,34px);box-shadow:0 28px 90px #0008}.welcome-panel h2{font-size:1.65rem;letter-spacing:-.04em;margin:0 0 8px}.welcome-muted{color:#9ba6bd;font-size:.9rem;line-height:1.5}.welcome-actions{display:grid;gap:10px;margin:22px 0 18px}.welcome-btn{width:100%;border:1px solid #35415a;border-radius:13px;padding:14px 16px;font:inherit;font-weight:700;cursor:pointer;background:#202a3c;color:#f5f7ff}.welcome-btn.primary{border:0;background:linear-gradient(110deg,#5b55ec,#168ca9);color:white}.welcome-btn:disabled{opacity:.55;cursor:not-allowed}.welcome-divider{display:flex;align-items:center;gap:12px;color:#71809a;font-size:.75rem;margin:17px 0}.welcome-divider:before,.welcome-divider:after{content:"";height:1px;background:#2b3549;flex:1}
-  .plan-preview{display:grid;grid-template-columns:1fr 1fr;gap:10px}.plan-mini{border:1px solid #2b3549;border-radius:15px;padding:14px;background:#101827}.plan-mini.premium{border-color:#665cc2;background:linear-gradient(145deg,#211f3b,#13192a)}.plan-mini strong{display:block;font-size:.9rem}.plan-mini b{display:block;font-size:1.35rem;margin:9px 0 3px;letter-spacing:-.04em}.plan-mini small{color:#a1acc1;line-height:1.5}.plan-tag{display:inline-block;font-size:.65rem;letter-spacing:.08em;text-transform:uppercase;color:#a8a5ff;margin-bottom:6px}.welcome-foot{color:#78859d;font-size:.72rem;line-height:1.5;margin:16px 0 0}
   .accountbar{max-width:1100px;margin:4px auto 16px;padding:13px 16px;border:1px solid var(--border);border-radius:15px;background:var(--card);display:flex;align-items:center;justify-content:space-between;gap:16px;box-shadow:var(--shadow)}.accountbar.hidden{display:none}.usage-copy{font-size:.82rem;color:var(--muted)}.usage-copy strong{color:var(--text)}.usage-meter{width:min(230px,35vw);height:7px;background:var(--border);border-radius:99px;overflow:hidden;margin-top:7px}.usage-meter span{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--brand),var(--brand2));border-radius:99px;transition:width .25s}.account-plan{font-size:.75rem;border:1px solid var(--border);border-radius:999px;padding:7px 11px;color:var(--muted);white-space:nowrap}.account-plan strong{color:var(--text)}.welcome-notice{font-size:.8rem;color:#c9d2e6;min-height:18px;text-align:center;margin-top:9px}
   .auth-form{display:none;margin:18px 0 8px;padding:16px;border:1px solid #35415a;border-radius:16px;background:#0b1220}
   .auth-form.open{display:grid;gap:11px}.auth-form label{display:grid;gap:6px;color:#aab5ca;font-size:.82rem}
@@ -214,7 +202,7 @@ const HTML = `<!DOCTYPE html>
   .account-user{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:.8rem;color:var(--muted)}
   .account-user button{border:1px solid var(--border);border-radius:9px;background:transparent;color:var(--text);padding:7px 10px;cursor:pointer;font:inherit}
   @media(max-width:850px){.welcome-screen{grid-template-columns:1fr;gap:30px;align-content:start;padding:25px 18px}.welcome-brand{margin-bottom:38px}.welcome-left{max-width:620px}.welcome-title{font-size:clamp(2.8rem,13vw,4.4rem)}.welcome-panel{justify-self:center;max-width:560px}.welcome-points{margin-top:20px}}
-  @media(max-width:430px){.plan-preview{grid-template-columns:1fr 1fr;gap:7px}.plan-mini{padding:11px}.plan-mini b{font-size:1.1rem}.accountbar{align-items:flex-start}.usage-meter{width:42vw}}
+  @media(max-width:430px){.accountbar{align-items:flex-start}.usage-meter{width:42vw}}
 
 </style>
 </head>
@@ -248,15 +236,9 @@ const HTML = `<!DOCTYPE html>
       <div class="auth-status" id="auth-status" role="status" aria-live="polite"></div>
     </form>
     <div class="welcome-notice" id="welcome-notice" role="status"></div>
-    <div class="welcome-divider">ELIGE TU PLAN</div>
-    <div class="plan-preview">
-      <div class="plan-mini"><span class="plan-tag">Empieza aquí</span><strong>Free</strong><b>1.000</b><small>tokens al mes<br>Chat y rutas con IA</small></div>
-      <div class="plan-mini premium"><span class="plan-tag">Más posibilidades</span><strong>Premium</strong><b>100.000</b><small>tokens al mes<br>Más capacidad y ventajas</small></div>
-    </div>
-    <p class="welcome-foot">El acceso con cuenta y las suscripciones se habilitarán cuando se conecten los servicios de autenticación y pagos. Puedes probar ahora el plan gratuito como invitado.</p>
   </section>
 </div>
-<div class="accountbar hidden" id="accountbar"><div><div class="usage-copy"><strong id="usage-count">0 / 1.000 tokens</strong> <span id="usage-remaining">· 1.000 disponibles</span></div><div class="usage-meter"><span id="usage-fill"></span></div></div><div class="account-user"><span id="account-email">Invitado</span><button id="signout-button" type="button" style="display:none">Cerrar sesión</button></div><div class="account-plan">Plan <strong id="usage-plan">Free</strong></div></div>
+<div class="accountbar hidden" id="accountbar"><div><div class="usage-copy"><strong id="usage-count">0 / 1.000 tokens</strong> <span id="usage-remaining">· 1.000 disponibles</span></div><div class="usage-meter"><span id="usage-fill"></span></div></div><div class="account-user"><span id="account-email">Invitado</span><button id="signout-button" type="button" style="display:none">Cerrar sesión</button></div></div>
 <header class="hero">
   <div class="brand">
     <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
@@ -1114,11 +1096,11 @@ async function askCloudflare(env, messages, plan) {
 
 
 const FREE_MONTHLY_TOKENS = 1000;
-const PREMIUM_MONTHLY_TOKENS = 100000;
+
 const OWNER_EMAIL = "jrlucha5@gmail.com";
 const SUPABASE_URL = "https://bngynsymychwuqqlqygx.supabase.co";
 const SUPABASE_PUBLIC_KEY = "sb_publishable_E3xRrQaytdv4xCoSBGyQgg_RAzFW5vi";
-const OWNER_MONTHLY_LIMIT = 1000000000000;
+const OWNER_MONTHLY_LIMIT = FREE_MONTHLY_TOKENS;
 
 async function verifiedAccountEmail(request) {
   const authorization = request.headers.get("Authorization") || "";
@@ -1160,8 +1142,8 @@ async function readUsage(request, env) {
       try { record = JSON.parse(raw); } catch (e) { record = { used: 0, plan: "free" }; }
     }
   }
-  const plan = isOwner ? "owner" : (record.plan === "premium" ? "premium" : "free");
-  const limit = plan === "owner" ? OWNER_MONTHLY_LIMIT : (plan === "premium" ? PREMIUM_MONTHLY_TOKENS : FREE_MONTHLY_TOKENS);
+  const plan = "free";
+  const limit = FREE_MONTHLY_TOKENS;
   const used = Math.max(0, Number(record.used) || 0);
   return { key: key, month: month, used: used, limit: limit, remaining: Math.max(0, limit - used), plan: plan };
 }
@@ -1180,37 +1162,6 @@ async function writeUsage(env, usage, tokens) {
     plan: usage.plan,
     month: usage.month
   };
-}
-
-function detectPremiumFeature(messages) {
-  const lastUser = messages.slice().reverse().find(function (m) { return m.role === "user"; });
-  if (!lastUser) return "";
-  const value = String(lastUser.content || "");
-  const t = value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-
-  if (/\b(compara|comparar|comparacion|comparativa)\b/.test(t) &&
-      /\b(destino|destinos|viaje|viajes|ruta|rutas|propuesta|propuestas|opcion|opciones|alternativa|alternativas|presupuesto)\b/.test(t)) {
-    return "comparar propuestas";
-  }
-  if (/\b(amplia|ampliar|avanzado|avanzada)\b/.test(t) &&
-      /\b(itinerario|ruta|viaje)\b/.test(t) &&
-      /\b(ultimo|horarios|alternativas|desplazamiento|llueva|lluvia)\b/.test(t)) {
-    return "itinerarios avanzados";
-  }
-  if (/\b(modifica|modificar|edita|editar|cambia|cambiar)\b/.test(t) &&
-      /\b(dia|jornada)\b/.test(t) &&
-      /\b(solo|un|una|concreto|especifico|manteniendo|resto)\b/.test(t)) {
-    return "editar días concretos";
-  }
-  if (/\b(planifica|planificar|organiza|organizar)\b/.test(t) &&
-      /\b(grupo|familia|amigos)\b/.test(t) &&
-      /\b(viaje|viajar|presupuesto|preferencias)\b/.test(t)) {
-    return "planificación para grupos";
-  }
-  if (/\b(presupuesto detallado|desglosa el presupuesto|desglosa detalladamente el presupuesto|desglose detallado|desglose del presupuesto|comparar gastos|compara gastos|coste por persona|costo por persona)\b/.test(t)) {
-    return "presupuestos detallados";
-  }
-  return "";
 }
 
 function estimateTokens(messages) {
@@ -1257,15 +1208,6 @@ async function handleRuta(request, env) {
     console.error("Error leyendo el uso:", e.message);
     return json({ error: "No se pudo consultar el contador de tokens. Inténtalo de nuevo." }, 503);
   }
-  const premiumFeature = detectPremiumFeature(messages);
-  if (premiumFeature && usage.plan !== "owner" && usage.plan !== "premium") {
-    return json({
-      error: "Esa herramienta es exclusiva de Rutea Premium. Con Free puedes seguir creando rutas completas, con mapa y presupuesto general.",
-      premium_required: true,
-      feature: premiumFeature
-    }, 403);
-  }
-
   const inputTokens = estimateTokens(messages);
   if (inputTokens > usage.remaining || usage.remaining <= 0) {
     return json({ error: "Has agotado los tokens gratuitos de este mes. Tu saldo se renovará el próximo mes.", usage: { used: usage.used, limit: usage.limit, remaining: usage.remaining, plan: usage.plan, month: usage.month } }, 429);
