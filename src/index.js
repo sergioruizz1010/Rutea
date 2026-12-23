@@ -1354,12 +1354,11 @@ async function handleRuta(request, env) {
     ]);
     reply = await auditBeforeSending(env, reply, messages, usage.plan, verification);
     const outputTokens = Math.max(1, Math.ceil(String(reply).length / 4));
-    const auditOutputTokens = Math.max(1, Math.ceil(String(reply).length / 4));
-    const updatedUsage = await writeUsage(env, usage, inputTokens + auditInputTokens + outputTokens + auditOutputTokens);
+    const updatedUsage = await writeUsage(env, usage, inputTokens + auditInputTokens + outputTokens);
     return json({
       reply: reply,
       usage: updatedUsage,
-      token_estimate: { input: inputTokens + auditInputTokens, output: outputTokens + auditOutputTokens },
+      token_estimate: { input: inputTokens + auditInputTokens, output: outputTokens },
       preflight: { completed: true, place_checks: verification.places.length, map_provider: verification.provider }
     });
   } catch (e) {
