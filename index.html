@@ -191,7 +191,6 @@
     <h2>Bienvenido a Rutea</h2>
     <p class="welcome-muted">Entra para empezar a diseñar tu próximo viaje.</p>
     <div class="welcome-actions">
-      <button class="welcome-btn primary" id="guest-access" type="button">Explorar Rutea gratis <span aria-hidden="true">→</span></button>
       <button class="welcome-btn" id="login-placeholder" type="button">Iniciar sesión</button>
       <button class="welcome-btn" id="signup-placeholder" type="button">Crear una cuenta</button>
       <button class="google-btn" id="google-login" type="button">
@@ -216,7 +215,7 @@
   <div class="account-profile">
     <img class="profile-avatar" id="account-avatar" alt="Foto de perfil" style="display:none">
     <span class="profile-fallback" id="account-avatar-fallback">R</span>
-    <div><div class="account-name" id="account-name">Invitado</div><div class="account-email" id="account-email">Modo invitado</div></div>
+    <div><div class="account-name" id="account-name">Tu cuenta</div><div class="account-email" id="account-email">Cuenta conectada</div></div>
   </div>
   <div>
     <div class="usage-copy"><strong id="usage-count">0 / 5.000 tokens</strong> <span id="usage-remaining">· 5.000 disponibles</span></div>
@@ -318,7 +317,6 @@
   var authPassword = document.getElementById("auth-password");
   var authStatus = document.getElementById("auth-status");
   var authMode = "login";
-  var guestMode = false;
   var currentUser = null;
   var supabaseClient = window.supabase.createClient(
     "https://bngynsymychwuqqlqygx.supabase.co",
@@ -360,13 +358,18 @@
   }
 
   function enterApp(user) {
-    currentUser = user || null;
-    guestMode = !currentUser;
+    if (!user) {
+      currentUser = null;
+      accountbar.classList.add("hidden");
+      welcome.classList.remove("off");
+      return;
+    }
+    currentUser = user;
     welcome.classList.add("off");
     accountbar.classList.remove("hidden");
     var metadata = currentUser && currentUser.user_metadata ? currentUser.user_metadata : {};
-    var displayName = metadata.full_name || metadata.name || (currentUser && currentUser.email ? currentUser.email.split("@")[0] : "Invitado");
-    var emailText = currentUser ? (currentUser.email || "Cuenta conectada") : "Modo invitado";
+    var displayName = metadata.full_name || metadata.name || (currentUser.email ? currentUser.email.split("@")[0] : "Tu cuenta");
+    var emailText = currentUser.email || "Cuenta conectada";
     var avatarUrl = metadata.avatar_url || metadata.picture || "";
     document.getElementById("account-name").textContent = displayName;
     document.getElementById("account-email").textContent = emailText;
@@ -405,8 +408,6 @@
     this.textContent = opening ? "Cerrar cuenta⌃" : "Mi cuenta⌄";
   });
 
-  function enterGuest() { enterApp(null); }
-  document.getElementById("guest-access").addEventListener("click", enterGuest);
 
   function setAuthMode(mode) {
     authMode = mode;
