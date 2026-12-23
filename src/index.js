@@ -1204,7 +1204,7 @@ const PREFLIGHT_DELAY_MS = 1100;
 const PREFLIGHT_MAX_PLACES = 8;
 
 async function verifyRoutePlaces(reply, env) {
-  const match = String(reply || "").match(/\\[\\[MAPA\\]\\]([\\s\\S]*?)\\[\\[\\/MAPA\\]\\]/i);
+  const match = String(reply || "").match(/\[\[MAPA\]\]([\s\S]*?)\[\[\/MAPA\]\]/i);
   if (!match) return { checked: false, provider: "OpenStreetMap Nominatim", places: [] };
   let places;
   try { places = JSON.parse(match[1]); } catch (e) {
