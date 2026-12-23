@@ -157,8 +157,21 @@
   .google-btn:hover{background:#f7f8fa;border-color:#aeb4c0}
   .google-btn:disabled{opacity:.6;cursor:wait}
   .google-mark{width:19px;height:19px;flex:none}
-  .account-user{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:.8rem;color:var(--muted)}
-  .account-user button{border:1px solid var(--border);border-radius:9px;background:transparent;color:var(--text);padding:7px 10px;cursor:pointer;font:inherit}
+  .accountbar{display:grid;grid-template-columns:minmax(210px,1fr) minmax(190px,1.1fr) auto;align-items:center;gap:18px}
+  .account-profile{display:flex;align-items:center;gap:12px;min-width:0}
+  .profile-avatar,.profile-fallback{width:44px;height:44px;flex:none;border-radius:50%;object-fit:cover;border:1px solid var(--border)}
+  .profile-fallback{display:grid;place-items:center;background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff;font-weight:800;font-size:1rem}
+  .account-name{font-weight:750;color:var(--text);font-size:.94rem;overflow-wrap:anywhere}
+  .account-email{font-size:.78rem;color:var(--muted);overflow-wrap:anywhere;margin-top:3px}
+  .account-actions{display:flex;align-items:center;gap:8px;justify-content:flex-end}
+  .account-user button,.account-toggle{border:1px solid var(--border);border-radius:9px;background:transparent;color:var(--text);padding:8px 11px;cursor:pointer;font:inherit;font-size:.8rem}
+  .account-toggle:hover,.account-user button:hover{border-color:var(--brand)}
+  .account-details{grid-column:1/-1;border-top:1px solid var(--border);padding-top:13px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .account-details.hidden{display:none}
+  .account-detail-copy{font-size:.8rem;color:var(--muted);line-height:1.6}
+  .account-detail-copy strong{color:var(--text)}
+  @media(max-width:650px){.accountbar{grid-template-columns:1fr auto;gap:13px}.accountbar>div:nth-child(2){grid-column:1/-1;grid-row:2}.account-actions{grid-column:2;grid-row:1}.account-details{grid-row:3}.usage-meter{width:min(100%,360px)}}
+
   @media(max-width:850px){.welcome-screen{grid-template-columns:1fr;gap:30px;align-content:start;padding:25px 18px}.welcome-brand{margin-bottom:38px}.welcome-left{max-width:620px}.welcome-title{font-size:clamp(2.8rem,13vw,4.4rem)}.welcome-panel{justify-self:center;max-width:560px}.welcome-points{margin-top:20px}}
   @media(max-width:430px){.accountbar{align-items:flex-start}.usage-meter{width:42vw}}
 </style>
@@ -199,7 +212,22 @@
     <div class="welcome-notice" id="welcome-notice" role="status"></div>
   </section>
 </div>
-<div class="accountbar hidden" id="accountbar"><div><div class="usage-copy"><strong id="usage-count">0 / 5.000 tokens</strong> <span id="usage-remaining">· 5.000 disponibles</span></div><div class="usage-meter"><span id="usage-fill"></span></div></div><div class="account-user"><span id="account-email">Invitado</span><button id="signout-button" type="button" style="display:none">Cerrar sesión</button></div></div>
+<div class="accountbar hidden" id="accountbar">
+  <div class="account-profile">
+    <img class="profile-avatar" id="account-avatar" alt="Foto de perfil" style="display:none">
+    <span class="profile-fallback" id="account-avatar-fallback">R</span>
+    <div><div class="account-name" id="account-name">Invitado</div><div class="account-email" id="account-email">Modo invitado</div></div>
+  </div>
+  <div>
+    <div class="usage-copy"><strong id="usage-count">0 / 5.000 tokens</strong> <span id="usage-remaining">· 5.000 disponibles</span></div>
+    <div class="usage-meter"><span id="usage-fill"></span></div>
+  </div>
+  <div class="account-actions"><span class="account-plan"><strong id="usage-plan">Free</strong></span><button class="account-toggle" id="account-toggle" type="button" aria-expanded="false">Mi cuenta⌄</button></div>
+  <div class="account-details hidden" id="account-details">
+    <div class="account-detail-copy" id="account-detail-copy">Tu cuenta de Rutea.</div>
+    <div class="account-user"><button id="signout-button" type="button" style="display:none">Cerrar sesión</button></div>
+  </div>
+</div>
 <header class="hero">
   <div class="brand">
     <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
@@ -318,7 +346,9 @@
     document.getElementById("usage-remaining").textContent = unlimited ? "· Sin límite mensual" : "· " + remaining.toLocaleString("es-ES") + " disponibles este mes";
     document.getElementById("usage-fill").style.width = unlimited ? "0%" : Math.min(100, used / limit * 100) + "%";
     var planLabel = document.getElementById("usage-plan");
-    if (planLabel) planLabel.textContent = unlimited ? "Admin" : "Free";
+    if (planLabel) planLabel.textContent = unlimited || data.plan === "admin" ? "Admin" : (data.plan === "premium" ? "Premium" : "Free");
+    var detailPlan = document.getElementById("account-detail-plan");
+    if (detailPlan) detailPlan.textContent = planLabel ? planLabel.textContent : "Free";
   }
 
   async function refreshUsage() {
@@ -334,11 +364,46 @@
     guestMode = !currentUser;
     welcome.classList.add("off");
     accountbar.classList.remove("hidden");
-    document.getElementById("account-email").textContent = currentUser ? (currentUser.email || "Cuenta conectada") : "Modo invitado";
+    var metadata = currentUser && currentUser.user_metadata ? currentUser.user_metadata : {};
+    var displayName = metadata.full_name || metadata.name || (currentUser && currentUser.email ? currentUser.email.split("@")[0] : "Invitado");
+    var emailText = currentUser ? (currentUser.email || "Cuenta conectada") : "Modo invitado";
+    var avatarUrl = metadata.avatar_url || metadata.picture || "";
+    document.getElementById("account-name").textContent = displayName;
+    document.getElementById("account-email").textContent = emailText;
+    var avatar = document.getElementById("account-avatar");
+    var fallback = document.getElementById("account-avatar-fallback");
+    if (avatarUrl) {
+      avatar.src = avatarUrl;
+      avatar.alt = "Foto de perfil de " + displayName;
+      avatar.style.display = "block";
+      fallback.style.display = "none";
+      avatar.onerror = function () { avatar.style.display = "none"; fallback.style.display = "grid"; };
+    } else {
+      avatar.removeAttribute("src");
+      avatar.style.display = "none";
+      fallback.style.display = "grid";
+    }
+    fallback.textContent = String(displayName || "R").trim().charAt(0).toUpperCase() || "R";
+    document.getElementById("account-detail-copy").innerHTML = currentUser
+      ? "<strong>Correo:</strong> " + emailText.replace(/[&<>\"]/g, function (c) { return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }) +
+        "<br><strong>Acceso:</strong> " + (currentUser.app_metadata && currentUser.app_metadata.provider === "google" ? "Google" : "Correo y contraseña") +
+        "<br><strong>Estado:</strong> Cuenta conectada"
+      : "<strong>Estado:</strong> Estás explorando Rutea como invitado. Inicia sesión para utilizar todas las funciones.";
     document.getElementById("signout-button").style.display = currentUser ? "inline-block" : "none";
+    document.getElementById("account-details").classList.add("hidden");
+    document.getElementById("account-toggle").setAttribute("aria-expanded", "false");
+    document.getElementById("account-toggle").textContent = "Mi cuenta⌄";
     refreshUsage();
     input.focus();
   }
+
+  document.getElementById("account-toggle").addEventListener("click", function () {
+    var details = document.getElementById("account-details");
+    var opening = details.classList.contains("hidden");
+    details.classList.toggle("hidden", !opening);
+    this.setAttribute("aria-expanded", String(opening));
+    this.textContent = opening ? "Cerrar cuenta⌃" : "Mi cuenta⌄";
+  });
 
   function enterGuest() { enterApp(null); }
   document.getElementById("guest-access").addEventListener("click", enterGuest);
