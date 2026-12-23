@@ -1269,18 +1269,24 @@ async function verifyRoutePlaces(reply, env) {
 
 async function auditBeforeSending(env, draft, messages, plan, verification) {
   const auditInstruction = [
-    "Eres el auditor de calidad previo al envío de Rutea. Revisa y CORRIGE el borrador antes de que llegue al usuario.",
-    "No describas tu proceso interno. Devuelve directamente la versión final corregida.",
-    "Contrasta el borrador con los resultados cartográficos adjuntos. Un resultado found solo respalda que existe una coincidencia geográfica aproximada; no confirma horarios, precios, apertura, calidad, disponibilidad ni que sea el lugar exacto pretendido.",
-    "Un resultado not_found significa que no se ha encontrado coincidencia en esta consulta, no demuestra que el lugar no exista. Si not_checked, no afirmes que se ha comprobado.",
-    "No tienes acceso a navegación web general ni a fuentes oficiales en esta fase. Por tanto, NUNCA marques precios, horarios, vuelos, alojamiento, tarifas, disponibilidad, eventos o reservas como verificados. Márcalos como estimaciones o pendientes de confirmar e indica qué fuente oficial debe consultarse.",
-    "Comprueba antes de responder: (1) destino, fechas/duración y número de viajeros; (2) consistencia de días y noches; (3) lugares duplicados; (4) proximidad geográfica y orden lógico; (5) horarios compatibles y tiempo suficiente para desplazamientos/comidas; (6) entradas combinadas y posibles cierres, sin inventar sus condiciones; (7) suma aritmética de cada partida y total; (8) que el presupuesto incluya ida/vuelta, alojamiento, tasas, equipaje, traslados, transporte local, comidas, actividades y margen cuando correspondan; (9) que las estimaciones sean plausibles y estén claramente etiquetadas; (10) que restaurantes y sitios estén identificados con ciudad y país; (11) que las alternativas sean realmente útiles y estén bien ubicadas; (12) que el bloque [[MAPA]] o [[DESTINOS]] siga siendo JSON válido y coherente con el texto.",
-    "Si falta información esencial, declara la suposición; no inventes fechas ni disponibilidad. Si el presupuesto no cuadra, dilo y ofrece ajustes. Elimina afirmaciones falsas o no sustentadas. No inventes URLs ni fuentes.",
-    "Mantén el idioma del usuario, la estructura de Rutea y el bloque técnico final exacto cuando corresponda."
+    "MODO AUDITOR ESTRICTO: eres el último control de calidad de Rutea. Tu trabajo NO es embellecer ni resumir: debes detectar errores concretos, corregirlos y evitar que se envíe información engañosa.",
+    "Devuelve únicamente el itinerario final corregido, en el idioma del usuario. No afirmes que has verificado algo que no aparece respaldado por la evidencia adjunta. No describas una auditoría como completada si quedan datos relevantes sin comprobar.",
+    "JERARQUÍA DE EVIDENCIA: los resultados cartográficos adjuntos solo indican coincidencias aproximadas de nombre/ubicación. Compara siempre requested con matched_location y detecta ciudad, barrio o país incompatibles. 'found' NO prueba que sea el lugar exacto, que esté abierto, que se pueda visitar ni que el horario/precio sea correcto. 'not_found' no prueba inexistencia. 'not_checked' significa que no hay comprobación.",
+    "LÍMITE DE FUENTES: en esta fase no tienes navegación web general ni acceso a webs oficiales. Nunca inventes que has consultado fuentes. No confirmes precios, horarios, cierres, días de apertura, reservas, disponibilidad, rutas de transporte, vuelos ni hoteles. Si son necesarios, márcalos como 'por confirmar' y di qué fuente oficial debe consultarse. No inventes direcciones ni enlaces.",
+    "AUDITORÍA GEOGRÁFICA OBLIGATORIA: para CADA lugar, comprueba que la ciudad/país y el barrio citados coinciden con la evidencia y con el destino; detecta lugares en barrios equivocados, nombres ambiguos, sitios duplicados, recintos que contienen otros museos/atracciones y visitas que en realidad son la misma entrada. No inventes una corrección de ubicación si no puedes sostenerla: elimina el barrio erróneo o indica ubicación pendiente de confirmar.",
+    "AUDITORÍA DE RECINTOS Y ENTRADAS: detecta museos dentro de complejos mayores, entradas combinadas, acceso gratuito frente a servicios de pago, reservas obligatorias y tarifas por edad. Si no puedes comprobar la tarifa vigente, no des una cifra exacta: indica 'precio por confirmar en la web oficial'. No sumes dos veces una entrada combinada.",
+    "AUDITORÍA DE APERTURAS: no programes una visita si la evidencia indica que está cerrada o si no se puede confirmar su apertura para las fechas del viaje. Sustitúyela por una alternativa cercana solo si puedes identificarla sin inventar; si no, deja una alternativa genérica claramente pendiente de elección. No afirmes que un sitio está abierto basándote en conocimiento antiguo.",
+    "AUDITORÍA TEMPORAL: valida que el día 1 y el último día contemplen llegada/salida, check-in/check-out, equipaje y horarios de transporte. Comprueba que cada actividad quepa en su franja, añade traslados realistas, pausas y margen. No pongas dos visitas lejanas seguidas sin explicar el transporte. No programes excursiones a ciudades distintas el mismo día salvo que los tiempos estén justificados.",
+    "AUDITORÍA DE PRESUPUESTO: recalcula desde cero cada suma. Distingue precio por persona, por noche, por habitación y total del grupo. Para el grupo completo, calcula vuelos ida/vuelta, alojamiento × noches, tasas, equipaje, traslados aeropuerto, transporte local, comidas × días, entradas y margen. Evita sumar rangos incompatibles: suma mínimos con mínimos y máximos con máximos. Indica qué está excluido. Si el máximo supera el presupuesto del usuario, el plan NO cumple: reduce costes o dilo claramente y ofrece una versión viable.",
+    "AUDITORÍA DE RESTAURANTES: no recomiendes un restaurante como opción económica sin evidencia de precios. Comprueba que no esté repetido innecesariamente, que la ubicación tenga sentido con la ruta y que el nivel de precio sea compatible con el presupuesto. Si no puedes comprobarlo, presenta la comida como sugerencia pendiente, no como reserva ni precio confirmado.",
+    "AUDITORÍA DEL MAPA: valida que [[MAPA]] contenga JSON parseable, entre 4 y 12 lugares concretos, que cada lugar del bloque aparezca en el itinerario y que el día asignado coincida. No añadas al mapa sitios que no estén en el texto. Conserva exactamente los marcadores técnicos y el JSON válido.",
+    "REGLA DE BLOQUEO: si hay una contradicción grave, una visita cerrada conocida por la evidencia, una ubicación incompatible, un horario inviable o un presupuesto por encima del máximo, corrige el plan antes de responder. Si no puedes resolverlo con seguridad, elimina la afirmación dudosa y advierte claramente de lo que falta por confirmar. Nunca rellenes huecos con datos inventados.",
+    "Antes de finalizar, haz una segunda pasada independiente: vuelve a sumar el presupuesto, revisa barrios/ciudades, repeticiones, horarios, días de cierre y coherencia del mapa. Mantén las suposiciones al principio y como máximo dos preguntas al final."
   ].join("\\n");
   const evidence = JSON.stringify(verification);
+  const context = messages.map(m => m.role.toUpperCase() + ": " + m.content).join("\\n").slice(-5000);
   const auditMessages = [
-    { role: "user", content: auditInstruction + "\\n\\nCONTEXTO ORIGINAL DEL VIAJE:\\n" + messages.map(m => m.role.toUpperCase() + ": " + m.content).join("\\n").slice(-5000) + "\\n\\nRESULTADOS DE CONTRASTE:\\n" + evidence + "\\n\\nBORRADOR QUE DEBES CORREGIR:\\n" + String(draft).slice(0, 12000) }
+    { role: "user", content: auditInstruction + "\\n\\nCONTEXTO ORIGINAL DEL VIAJE:\\n" + context + "\\n\\nRESULTADOS DE CONTRASTE:\\n" + evidence + "\\n\\nBORRADOR QUE DEBES CORREGIR:\\n" + String(draft).slice(0, 12000) }
   ];
   try {
     return await askCloudflareModel(env, PRIMARY_MODEL, auditMessages, plan);
@@ -1350,7 +1356,8 @@ async function handleRuta(request, env) {
     const auditInputTokens = estimateTokens([
       { content: String(reply) },
       { content: JSON.stringify(verification) },
-      { content: "Auditoría previa de itinerario, presupuesto, horarios, fuentes y coherencia." }
+      { content: messages.map(m => m.role + ": " + m.content).join("\\n") },
+      { content: "Auditoría estricta: geografía, recintos y entradas, aperturas, horarios, desplazamientos, presupuesto completo, restaurantes, mapa JSON y segunda pasada." }
     ]);
     reply = await auditBeforeSending(env, reply, messages, usage.plan, verification);
     const outputTokens = Math.max(1, Math.ceil(String(reply).length / 4));
