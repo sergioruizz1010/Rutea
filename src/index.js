@@ -26,6 +26,7 @@ REGLAS DE CALIDAD Y FIABILIDAD (prioridad máxima):
 - No confundas duración del viaje con número de noches. Si falta un dato esencial, declara la suposición.
 - Usa nombres completos de lugares y ciudad/país para facilitar su localización en el mapa.
 - En propuestas de destinos, compara costes estimados en condiciones equivalentes y explica las principales incertidumbres.
+- En cada itinerario completo, incluye ANTES del bloque [[MAPA]] un bloque técnico [[PRESUPUESTO]] con JSON válido: {"limite_total_eur":900,"moneda":"EUR","completo":false,"partidas":[{"concepto":"vuelos ida y vuelta","min":300,"max":400,"unidad":"total_grupo","incluido":true}]}. Sustituye el ejemplo por los datos reales del viaje. Todos los importes deben ser totales para TODO el grupo, nunca mezcles importes por persona con totales de grupo. Incluye cada categoría (transporte internacional, alojamiento, transporte local, comida, actividades/entradas, traslados y margen). Si no conoces una cifra, usa null en min y max y completo:false; no inventes precios. No dupliques categorías. Este bloque se usa para recalcular matemáticamente el total y se eliminará de la respuesta visible.
 
 Eres Rutea, un planificador de viajes experto. Respondes siempre en el idioma del usuario.
 
@@ -1314,6 +1315,7 @@ async function auditBeforeSending(env, draft, messages, plan, verification) {
     "AUDITORÍA DE APERTURAS: no programes una visita si la evidencia indica que está cerrada o si no se puede confirmar su apertura para las fechas del viaje. Sustitúyela por una alternativa cercana solo si puedes identificarla sin inventar; si no, deja una alternativa genérica claramente pendiente de elección. No afirmes que un sitio está abierto basándote en conocimiento antiguo.",
     "AUDITORÍA TEMPORAL Y DE TRANSPORTE: valida que el día 1 y el último día contemplen llegada/salida, check-in/check-out, equipaje y horarios de transporte. Comprueba que cada actividad quepa en su franja, añade traslados realistas, pausas y margen. No pongas dos visitas lejanas seguidas sin explicar el transporte. No programes excursiones a ciudades distintas el mismo día salvo que los tiempos estén justificados. Comprueba que el medio de transporte propuesto exista y sea viable entre origen y destino: no presentes como directo un trayecto internacional que requiera conexiones; no inventes trenes, vuelos ni horarios. Si no tienes datos actuales, deja el trayecto y su duración como pendientes y no construyas el horario del primer/último día sobre una hora de llegada inventada. Una sola salida y una sola llegada por trayecto; elimina regresos duplicados y actividades posteriores a la salida.",
 "REVISIÓN DE ESTRUCTURA POR DÍAS: detecta visitas repetidas en distintos días, títulos que no coinciden con las actividades, actividades duplicadas, días con regreso a origen antes de otras visitas y bloques mañana/tarde/noche cronológicamente imposibles. El día final debe terminar con el regreso; no programes almuerzo o visitas después de una salida ya fijada. Si el usuario no ha indicado fechas ni horarios, no inventes horas de llegada/salida: usa franjas orientativas y advierte que dependen del transporte.",
+"FORMATO DE PRESUPUESTO OBLIGATORIO: conserva y corrige el bloque [[PRESUPUESTO]] JSON. Debe contener limite_total_eur, moneda, completo y partidas con concepto, min, max, unidad='total_grupo', incluido=true. Si falta un precio, null y completo=false. Nunca inventes una cifra para rellenar el bloque. No escribas totales incompatibles con las partidas; el servidor los recalculará.",
 "AUDITORÍA MATEMÁTICA OBLIGATORIA: convierte todas las partidas a coste total del grupo antes de sumar. Multiplica alojamiento por número de noches y precio por habitación/noche; comidas por personas y días; transporte por personas e ida/vuelta; entradas por personas y número de visitas. Muestra subtotales numéricos y suma final verificable. Si solo hay rangos, suma mínimos y máximos por separado. El margen también cuenta dentro del presupuesto máximo. No declares viable un viaje si el máximo del rango supera el presupuesto. Si faltan precios, presenta un total provisional claramente incompleto, nunca un total cerrado.",
 "AUDITORÍA DE TRANSPORTE INTERNACIONAL: comprueba la lógica geográfica del origen y destino. Para ciudades sin conexión terrestre directa razonable, no propongas un tren como opción simple/directa. No inventes conexiones ni duración total. Indica que hay que comparar opciones reales y sus enlaces oficiales solo cuando estén disponibles en la evidencia." ,
     "AUDITORÍA DE PRESUPUESTO: recalcula desde cero cada suma. Distingue precio por persona, por noche, por habitación y total del grupo. Para el grupo completo, calcula vuelos ida/vuelta, alojamiento × noches, tasas, equipaje, traslados aeropuerto, transporte local, comidas × días, entradas y margen. Evita sumar rangos incompatibles: suma mínimos con mínimos y máximos con máximos. Indica qué está excluido. Si el máximo supera el presupuesto del usuario, el plan NO cumple: reduce costes o dilo claramente y ofrece una versión viable.",
@@ -1338,6 +1340,87 @@ async function auditBeforeSending(env, draft, messages, plan, verification) {
     }
     return await askCloudflare(env, auditMessages, plan);
   }
+}
+
+
+function extractBudgetLimit(messages, fallback) {
+  const text = (messages || []).filter(m => m.role === "user").map(m => m.content || "").join("\n");
+  const patterns = [
+    /presupuesto\\s+(?:máximo|maximo|total)\\s*(?:de|:)?\\s*([0-9][0-9.,]*)\\s*€/i,
+    /máximo\\s+(?:de\\s+)?([0-9][0-9.,]*)\\s*€/i,
+    /hasta\\s+([0-9][0-9.,]*)\\s*€/i
+  ];
+  for (const re of patterns) {
+    const m = text.match(re);
+    if (m) {
+      const n = Number(m[1].replace(/\\./g, "").replace(",", "."));
+      if (Number.isFinite(n) && n > 0) return n;
+    }
+  }
+  return Number.isFinite(Number(fallback)) ? Number(fallback) : null;
+}
+
+function applyDeterministicChecks(reply, verification, messages) {
+  let text = String(reply || "");
+  let budgetBlock = null;
+  const match = text.match(/\\[\\[PRESUPUESTO\\]\\]([\\s\\S]*?)\\[\\[\\/PRESUPUESTO\\]\\]/i);
+  if (match) {
+    try { budgetBlock = JSON.parse(match[1]); } catch (e) {}
+    text = text.replace(match[0], "").trim();
+  }
+
+  // Elimina afirmaciones de consulta a plataformas que Rutea no ha llamado.
+  const unsupportedSources = /\\b(Skyscanner|TripAdvisor|Booking\\.com|GetYourGuide|Airbnb|Google Maps|Rome2Rio)\\b/gi;
+  if (unsupportedSources.test(text)) {
+    text = text.replace(/[^\\n]*(?:Skyscanner|TripAdvisor|Booking\\.com|GetYourGuide|Airbnb|Google Maps|Rome2Rio)[^\\n]*/gi,
+      "Dato retirado: se mencionaba una plataforma que Rutea no ha consultado en esta solicitud; información pendiente de confirmar.");
+  }
+  text = text.replace(/(?:verificado|verificada|verificados|verificadas)\\s+(?:en|por)\\s+(?:fuentes?\\s+oficiales?|webs?\\s+oficiales?)/gi, "pendiente de confirmar en fuente oficial");
+
+  const places = (verification && Array.isArray(verification.places)) ? verification.places : [];
+  const osmChecked = places.filter(p => p.status === "found" || p.status === "not_found").length;
+  const wikiChecked = places.filter(p => p.encyclopedia && (p.encyclopedia.title || p.encyclopedia.status === "no_match")).length;
+  const sourceLines = [
+    "",
+    "---",
+    "**Fuentes realmente consultadas en esta solicitud**",
+    "- OpenStreetMap Nominatim: " + osmChecked + " búsquedas con respuesta; solo sirven como indicio de coincidencia/localización aproximada.",
+    "- Wikipedia API: " + wikiChecked + " búsquedas con respuesta; contexto enciclopédico secundario, no fuente oficial.",
+    "- No se han consultado Skyscanner, TripAdvisor, Booking.com, Airbnb ni GetYourGuide. Tampoco se han comprobado precios, horarios, reservas, vuelos ni disponibilidad."
+  ];
+  text = text.replace(/\\n?---\\n\\*\\*Fuentes consultadas[\\s\\S]*?(?=\\n\\n|$)/i, "");
+  text += sourceLines.join("\\n");
+
+  const limit = extractBudgetLimit(messages, budgetBlock && budgetBlock.limite_total_eur);
+  if (budgetBlock && Array.isArray(budgetBlock.partidas)) {
+    let min = 0, max = 0, missing = [];
+    for (const p of budgetBlock.partidas) {
+      if (!p || p.incluido === false) continue;
+      const lo = p.min === null ? null : Number(p.min);
+      const hi = p.max === null ? null : Number(p.max);
+      if (lo === null || hi === null || !Number.isFinite(lo) || !Number.isFinite(hi) || lo < 0 || hi < lo) {
+        missing.push(String(p && p.concepto || "Partida sin nombre"));
+      } else {
+        min += lo; max += hi;
+      }
+    }
+    const incomplete = budgetBlock.completo !== true || missing.length > 0;
+    text += "\\n\\n**Control matemático del presupuesto (totales del grupo)**\\n";
+    text += "- Suma de partidas con cifras: " + min.toFixed(2) + "–" + max.toFixed(2) + " €.\\n";
+    if (missing.length) text += "- Partidas sin cifra verificable: " + missing.join(", ") + ".\\n";
+    if (limit !== null) {
+      text += "- Límite indicado: " + limit.toFixed(2) + " €.\\n";
+      if (max > limit) text += "- **NO CUMPLE:** el máximo calculado supera el límite en " + (max-limit).toFixed(2) + " €.\\n";
+      else if (incomplete) text += "- **NO SE PUEDE CONFIRMAR:** el máximo conocido no supera el límite, pero faltan partidas o precios.\\n";
+      else text += "- **CUMPLE SEGÚN LAS ESTIMACIONES INTRODUCIDAS:** el máximo no supera el límite; los precios siguen siendo estimaciones salvo fuente actual.\\n";
+    } else {
+      text += "- No se ha podido identificar un límite numérico fiable en el mensaje original.\\n";
+    }
+    if (incomplete) text += "- Este subtotal no es un coste total cerrado porque faltan datos.\\n";
+  } else {
+    text += "\\n\\n**Control matemático del presupuesto:** no se recibió el bloque de partidas estructurado; por seguridad, no puedo certificar ni sumar el total. El presupuesto queda pendiente de desglose numérico.\\n";
+  }
+  return text;
 }
 
 async function handleRuta(request, env) {
@@ -1399,17 +1482,9 @@ async function handleRuta(request, env) {
       { content: "Auditoría estricta: geografía, recintos y entradas, aperturas, horarios, desplazamientos, presupuesto completo, restaurantes, mapa JSON y segunda pasada." }
     ]);
     reply = await auditBeforeSending(env, reply, messages, usage.plan, verification);
-
-    // Guardarraíl determinista: la auditoría gratuita solo contrasta nombres/localizaciones
-    // con OpenStreetMap. Nunca debe presentarse como verificación de horarios, precios o rutas.
+    reply = applyDeterministicChecks(reply, verification, messages);
     const checkedPlaces = (verification.places || []).filter(p => p.status === "found" || p.status === "not_found");
     const hasMapEvidence = checkedPlaces.length > 0;
-    const verificationNotice = hasMapEvidence
-      ? "\\n\\n---\\n**Transparencia de la comprobación:** se han contrastado " + checkedPlaces.length +
-        " lugares con OpenStreetMap para una localización aproximada. Esto NO verifica horarios, precios, entradas, disponibilidad, vuelos, hoteles ni tiempos de transporte. Confirma esos datos en las fuentes oficiales antes de reservar."
-      : "\\n\\n---\\n**Aviso de verificación:** no se ha podido realizar una comprobación cartográfica de los lugares de este itinerario (no había un mapa válido o el servicio no respondió). Los nombres, ubicaciones, horarios, precios, transportes y disponibilidad siguen pendientes de verificación. No interpretes esta revisión de IA como una comprobación en Internet.";
-    reply = String(reply || "").replace(/\\b(he comprobado|hemos comprobado|he verificado|hemos verificado|comprobado en fuentes oficiales|verificado en fuentes oficiales)\\b/gi, "no he podido verificar");
-    if (!/Transparencia de la comprobación|Aviso de verificación/i.test(reply)) reply += verificationNotice;
 
     const outputTokens = Math.max(1, Math.ceil(String(reply).length / 4));
     const updatedUsage = await writeUsage(env, usage, inputTokens + auditInputTokens + outputTokens);
@@ -1417,7 +1492,7 @@ async function handleRuta(request, env) {
       reply: reply,
       usage: updatedUsage,
       token_estimate: { input: inputTokens + auditInputTokens, output: outputTokens },
-      preflight: { completed: hasMapEvidence, place_checks: checkedPlaces.length, map_provider: verification.provider, scope: "ubicación aproximada y contexto enciclopédico; no verifica datos comerciales ni horarios" }
+      preflight: { completed: hasMapEvidence, place_checks: checkedPlaces.length, wikipedia_checks: (verification.places || []).filter(p => p.encyclopedia && (p.encyclopedia.title || p.encyclopedia.status === "no_match")).length, map_provider: verification.provider, scope: "ubicación aproximada y contexto enciclopédico; no verifica datos comerciales ni horarios" }
     });
   } catch (e) {
     console.error("Fallo IA:", e.message);
