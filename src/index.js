@@ -1100,7 +1100,7 @@ const FREE_MONTHLY_TOKENS = 5000;
 const OWNER_EMAIL = "jrlucha5@gmail.com";
 const SUPABASE_URL = "https://bngynsymychwuqqlqygx.supabase.co";
 const SUPABASE_PUBLIC_KEY = "sb_publishable_E3xRrQaytdv4xCoSBGyQgg_RAzFW5vi";
-const OWNER_MONTHLY_LIMIT = FREE_MONTHLY_TOKENS;
+const OWNER_MONTHLY_LIMIT = 0;
 
 async function verifiedAccountEmail(request) {
   const authorization = request.headers.get("Authorization") || "";
@@ -1143,12 +1143,13 @@ async function readUsage(request, env) {
     }
   }
   const plan = "free";
-  const limit = FREE_MONTHLY_TOKENS;
+  const limit = isOwner ? OWNER_MONTHLY_LIMIT : FREE_MONTHLY_TOKENS;
   const used = Math.max(0, Number(record.used) || 0);
-  return { key: key, month: month, used: used, limit: limit, remaining: Math.max(0, limit - used), plan: plan };
+  return { key: key, month: month, used: used, limit: limit, remaining: isOwner ? null : Math.max(0, limit - used), unlimited: isOwner, plan: isOwner ? "admin" : plan };
 }
 
 async function writeUsage(env, usage, tokens) {
+  if (usage.unlimited) return { used: usage.used, limit: 0, remaining: null, unlimited: true, plan: "admin", month: usage.month };
   if (!env.RUTAS) return usage;
   const next = {
     used: Math.min(usage.limit, usage.used + Math.max(0, Math.ceil(tokens))),
@@ -1173,7 +1174,7 @@ function estimateTokens(messages) {
 async function handleUsage(request, env) {
   try {
     const usage = await readUsage(request, env);
-    return json({ used: usage.used, limit: usage.limit, remaining: usage.remaining, plan: usage.plan, month: usage.month, estimate: true });
+    return json({ used: usage.used, limit: usage.limit, remaining: usage.remaining, unlimited: !!usage.unlimited, plan: usage.plan, month: usage.month, estimate: true });
   } catch (e) {
     console.error("Error leyendo el uso:", e.message);
     return json({ error: "No se pudo consultar el contador de tokens. Inténtalo de nuevo." }, 503);
@@ -1209,8 +1210,8 @@ async function handleRuta(request, env) {
     return json({ error: "No se pudo consultar el contador de tokens. Inténtalo de nuevo." }, 503);
   }
   const inputTokens = estimateTokens(messages);
-  if (inputTokens > usage.remaining || usage.remaining <= 0) {
-    return json({ error: "Has agotado los tokens gratuitos de este mes. Tu saldo se renovará el próximo mes.", usage: { used: usage.used, limit: usage.limit, remaining: usage.remaining, plan: usage.plan, month: usage.month } }, 429);
+  if (!usage.unlimited && (inputTokens > usage.remaining || usage.remaining <= 0)) {
+    return json({ error: "Has agotado los tokens gratuitos de este mes. Tu saldo se renovará el próximo mes.", usage: { used: usage.used, limit: usage.limit, remaining: usage.remaining, unlimited: !!usage.unlimited, plan: usage.plan, month: usage.month } }, 429);
   }
 
   try {
