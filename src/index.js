@@ -1002,7 +1002,7 @@ const WINDOW_MS = 60 * 60 * 1000;
 
 function makeLimiter(limit) {
   const hits = new Map();
-  return function (ip) {
+  return function (accountId) {
     const now = Date.now();
     if (hits.size > 5000) {
       for (const [key, entry] of hits) {
@@ -1010,9 +1010,9 @@ function makeLimiter(limit) {
       }
       if (hits.size > 5000) hits.clear();
     }
-    const entry = hits.get(ip);
+    const entry = hits.get(accountId);
     if (!entry || now - entry.start > WINDOW_MS) {
-      hits.set(ip, { start: now, count: 1 });
+      hits.set(accountId, { start: now, count: 1 });
       return false;
     }
     entry.count++;
@@ -1323,7 +1323,6 @@ function withCors(response) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    const ip = request.headers.get("CF-Connecting-IP") || "desconocida";
 
     if (url.pathname.startsWith("/api/") && request.method === "OPTIONS") {
       return withCors(new Response(null, { status: 204 }));
@@ -1344,15 +1343,23 @@ export default {
 
     if (request.method === "POST" && url.pathname === "/api/ruta") {
       const requesterEmail = await verifiedAccountEmail(request);
-      if (requesterEmail !== OWNER_EMAIL && chatLimiter(ip)) {
-        return withCors(json({ error: "Has llegado al límite de " + CHAT_LIMIT + " mensajes por hora. Vuelve a intentarlo más tarde." }, 429));
+      if (!requesterEmail) {
+        return withCors(json({ error: "Inicia sesión para utilizar Rutea." }, 401));
+      }
+      const accountKey = requesterEmail.toLowerCase();
+      if (requesterEmail !== OWNER_EMAIL && chatLimiter(accountKey)) {
+        return withCors(json({ error: "Has llegado al límite de " + CHAT_LIMIT + " mensajes por hora en esta cuenta. Vuelve a intentarlo más tarde." }, 429));
       }
       return withCors(await handleRuta(request, env));
     }
 
     if (request.method === "POST" && url.pathname === "/api/compartir") {
-      if (shareLimiter(ip)) {
-        return withCors(json({ error: "Has creado demasiados enlaces. Inténtalo más tarde." }, 429));
+      const requesterEmail = await verifiedAccountEmail(request);
+      if (!requesterEmail) {
+        return withCors(json({ error: "Inicia sesión para compartir rutas." }, 401));
+      }
+      if (shareLimiter(requesterEmail.toLowerCase())) {
+        return withCors(json({ error: "Esta cuenta ha creado demasiados enlaces. Inténtalo más tarde." }, 429));
       }
       return withCors(await handleCompartir(request, env));
     }
