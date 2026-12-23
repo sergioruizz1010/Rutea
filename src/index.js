@@ -55,6 +55,7 @@ CUANDO EL USUARIO NO SABE A DÓNDE IR (da presupuesto, días, época, ciudad de 
 - Cuando el usuario elija uno de los destinos, crea su ruta completa como se indica arriba.
 
 Si te preguntan por algo que no tiene que ver con viajes, redirige amablemente al tema de viajes.
+`;
 
 function systemForPlan(plan) {
   return SYSTEM;
@@ -239,7 +240,6 @@ const HTML = `<!DOCTYPE html>
     <h2>Bienvenido a Rutea</h2>
     <p class="welcome-muted">Entra para empezar a diseñar tu próximo viaje.</p>
     <div class="welcome-actions">
-      <button class="welcome-btn primary" id="guest-access" type="button">Explorar Rutea gratis <span aria-hidden="true">→</span></button>
       <button class="welcome-btn" id="login-placeholder" type="button">Iniciar sesión</button>
       <button class="welcome-btn" id="signup-placeholder" type="button">Crear una cuenta</button>
     </div>
@@ -347,7 +347,6 @@ const HTML = `<!DOCTYPE html>
   var authPassword = document.getElementById("auth-password");
   var authStatus = document.getElementById("auth-status");
   var authMode = "login";
-  var guestMode = false;
   var currentUser = null;
   var supabaseClient = window.supabase.createClient(
     "https://bngynsymychwuqqlqygx.supabase.co",
@@ -387,7 +386,6 @@ const HTML = `<!DOCTYPE html>
 
   function enterApp(user) {
     currentUser = user || null;
-    guestMode = !currentUser;
     welcome.classList.add("off");
     accountbar.classList.remove("hidden");
     document.getElementById("account-email").textContent = currentUser ? (currentUser.email || "Cuenta conectada") : "Modo invitado";
@@ -396,8 +394,6 @@ const HTML = `<!DOCTYPE html>
     input.focus();
   }
 
-  function enterGuest() { enterApp(null); }
-  document.getElementById("guest-access").addEventListener("click", enterGuest);
 
   function setAuthMode(mode) {
     authMode = mode;
