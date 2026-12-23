@@ -158,7 +158,15 @@
   .google-btn:disabled{opacity:.6;cursor:wait}
   .google-mark{width:19px;height:19px;flex:none}
   .accountbar{display:grid;grid-template-columns:minmax(210px,1fr) minmax(190px,1.1fr) auto;align-items:center;gap:18px}
-  .account-profile{display:flex;align-items:center;gap:12px;min-width:0}
+  .account-profile{display:flex;align-items:center;gap:10px;min-width:0;position:relative}
+  .profile-menu-wrap{position:relative;flex:none}
+  .profile-menu-trigger{width:30px;height:34px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:22px;line-height:1;cursor:pointer;display:grid;place-items:center}
+  .profile-menu-trigger:hover,.profile-menu-trigger[aria-expanded="true"]{background:var(--surface);color:var(--text)}
+  .profile-menu{position:absolute;z-index:50;left:0;top:calc(100% + 8px);min-width:180px;padding:6px;border:1px solid var(--border);border-radius:12px;background:var(--panel);box-shadow:0 12px 32px #0005}
+  .profile-menu.hidden{display:none}
+  .profile-menu button{display:block;width:100%;text-align:left;border:0;border-radius:8px;background:transparent;color:var(--text);padding:10px 11px;font:inherit;font-size:.84rem;cursor:pointer}
+  .profile-menu button:hover{background:var(--surface)}
+  .profile-menu .menu-logout{color:#ff8b82}
   .profile-avatar,.profile-fallback{width:44px;height:44px;flex:none;border-radius:50%;object-fit:cover;border:1px solid var(--border)}
   .profile-fallback{display:grid;place-items:center;background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff;font-weight:800;font-size:1rem}
   .account-name{font-weight:750;color:var(--text);font-size:.94rem;overflow-wrap:anywhere}
@@ -213,6 +221,13 @@
 </div>
 <div class="accountbar hidden" id="accountbar">
   <div class="account-profile">
+    <div class="profile-menu-wrap">
+      <button class="profile-menu-trigger" id="profile-menu-trigger" type="button" aria-label="Abrir menú de cuenta" aria-expanded="false">⋮</button>
+      <div class="profile-menu hidden" id="profile-menu">
+        <button id="change-account-name" type="button">Cambiar nombre</button>
+        <button class="menu-logout" id="signout-button" type="button">Cerrar sesión</button>
+      </div>
+    </div>
     <img class="profile-avatar" id="account-avatar" alt="Foto de perfil" style="display:none">
     <span class="profile-fallback" id="account-avatar-fallback">R</span>
     <div><div class="account-name" id="account-name">Tu cuenta</div><div class="account-email" id="account-email">Cuenta conectada</div></div>
@@ -224,7 +239,7 @@
   <div class="account-actions"><span class="account-plan"><strong id="usage-plan">Free</strong></span><button class="account-toggle" id="account-toggle" type="button" aria-expanded="false">Mi cuenta⌄</button></div>
   <div class="account-details hidden" id="account-details">
     <div class="account-detail-copy" id="account-detail-copy">Tu cuenta de Rutea.</div>
-    <div class="account-user"><button id="signout-button" type="button" style="display:none">Cerrar sesión</button></div>
+
   </div>
 </div>
 <header class="hero">
@@ -392,13 +407,52 @@
         "<br><strong>Acceso:</strong> " + (currentUser.app_metadata && currentUser.app_metadata.provider === "google" ? "Google" : "Correo y contraseña") +
         "<br><strong>Estado:</strong> Cuenta conectada"
       : "<strong>Estado:</strong> Estás explorando Rutea como invitado. Inicia sesión para utilizar todas las funciones.";
-    document.getElementById("signout-button").style.display = currentUser ? "inline-block" : "none";
+    document.getElementById("signout-button").style.display = currentUser ? "block" : "none";
     document.getElementById("account-details").classList.add("hidden");
     document.getElementById("account-toggle").setAttribute("aria-expanded", "false");
     document.getElementById("account-toggle").textContent = "Mi cuenta⌄";
     refreshUsage();
     input.focus();
   }
+
+  var profileMenu = document.getElementById("profile-menu");
+  var profileMenuTrigger = document.getElementById("profile-menu-trigger");
+  profileMenuTrigger.addEventListener("click", function (event) {
+    event.stopPropagation();
+    var opening = profileMenu.classList.contains("hidden");
+    profileMenu.classList.toggle("hidden", !opening);
+    profileMenuTrigger.setAttribute("aria-expanded", String(opening));
+  });
+  document.addEventListener("click", function (event) {
+    if (!event.target.closest(".profile-menu-wrap")) {
+      profileMenu.classList.add("hidden");
+      profileMenuTrigger.setAttribute("aria-expanded", "false");
+    }
+  });
+  document.getElementById("change-account-name").addEventListener("click", async function () {
+    profileMenu.classList.add("hidden");
+    profileMenuTrigger.setAttribute("aria-expanded", "false");
+    var currentName = document.getElementById("account-name").textContent;
+    var newName = window.prompt("¿Qué nombre quieres mostrar en Rutea?", currentName);
+    if (newName === null) return;
+    newName = newName.trim();
+    if (!newName) { window.alert("El nombre no puede estar vacío."); return; }
+    if (newName.length > 50) { window.alert("El nombre no puede superar los 50 caracteres."); return; }
+    var changeButton = document.getElementById("change-account-name");
+    changeButton.disabled = true;
+    try {
+      var updateResult = await supabaseClient.auth.updateUser({ data: { full_name: newName, name: newName } });
+      if (updateResult.error) throw updateResult.error;
+      currentUser = updateResult.data.user || currentUser;
+      document.getElementById("account-name").textContent = newName;
+      var fallback = document.getElementById("account-avatar-fallback");
+      fallback.textContent = newName.charAt(0).toUpperCase();
+    } catch (error) {
+      window.alert("No se pudo actualizar el nombre: " + (error.message || "Inténtalo de nuevo."));
+    } finally {
+      changeButton.disabled = false;
+    }
+  });
 
   document.getElementById("account-toggle").addEventListener("click", function () {
     var details = document.getElementById("account-details");
