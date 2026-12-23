@@ -191,7 +191,7 @@
     <div class="welcome-notice" id="welcome-notice" role="status"></div>
   </section>
 </div>
-<div class="accountbar hidden" id="accountbar"><div><div class="usage-copy"><strong id="usage-count">0 / 1.000 tokens</strong> <span id="usage-remaining">· 1.000 disponibles</span></div><div class="usage-meter"><span id="usage-fill"></span></div></div><div class="account-user"><span id="account-email">Invitado</span><button id="signout-button" type="button" style="display:none">Cerrar sesión</button></div></div>
+<div class="accountbar hidden" id="accountbar"><div><div class="usage-copy"><strong id="usage-count">0 / 5.000 tokens</strong> <span id="usage-remaining">· 5.000 disponibles</span></div><div class="usage-meter"><span id="usage-fill"></span></div></div><div class="account-user"><span id="account-email">Invitado</span><button id="signout-button" type="button" style="display:none">Cerrar sesión</button></div></div>
 <header class="hero">
   <div class="brand">
     <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
@@ -273,7 +273,7 @@
 <script>
   var API_BASE = "https://rutas-viaje.jrlucha5.workers.dev";
   var messages = [];
-  var usageState = { used: 0, limit: 1000, plan: "free" };
+  var usageState = { used: 0, limit: 5000, plan: "free" };
   var welcome = document.getElementById("welcome");
   var accountbar = document.getElementById("accountbar");
   var welcomeNotice = document.getElementById("welcome-notice");
@@ -303,7 +303,7 @@
     if (!data) return;
     usageState = data;
     var used = Number(data.used || 0);
-    var limit = Number(data.limit || 1000);
+    var limit = Number(data.limit || 5000);
     var remaining = Math.max(0, limit - used);
     document.getElementById("usage-count").textContent = used.toLocaleString("es-ES") + " / " + limit.toLocaleString("es-ES") + " tokens";
     document.getElementById("usage-remaining").textContent = "· " + remaining.toLocaleString("es-ES") + " disponibles este mes";
