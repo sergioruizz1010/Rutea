@@ -1356,13 +1356,25 @@ async function handleRuta(request, env) {
       { content: "Auditoría estricta: geografía, recintos y entradas, aperturas, horarios, desplazamientos, presupuesto completo, restaurantes, mapa JSON y segunda pasada." }
     ]);
     reply = await auditBeforeSending(env, reply, messages, usage.plan, verification);
+
+    // Guardarraíl determinista: la auditoría gratuita solo contrasta nombres/localizaciones
+    // con OpenStreetMap. Nunca debe presentarse como verificación de horarios, precios o rutas.
+    const checkedPlaces = (verification.places || []).filter(p => p.status === "found" || p.status === "not_found");
+    const hasMapEvidence = checkedPlaces.length > 0;
+    const verificationNotice = hasMapEvidence
+      ? "\\n\\n---\\n**Transparencia de la comprobación:** se han contrastado " + checkedPlaces.length +
+        " lugares con OpenStreetMap para una localización aproximada. Esto NO verifica horarios, precios, entradas, disponibilidad, vuelos, hoteles ni tiempos de transporte. Confirma esos datos en las fuentes oficiales antes de reservar."
+      : "\\n\\n---\\n**Aviso de verificación:** no se ha podido realizar una comprobación cartográfica de los lugares de este itinerario (no había un mapa válido o el servicio no respondió). Los nombres, ubicaciones, horarios, precios, transportes y disponibilidad siguen pendientes de verificación. No interpretes esta revisión de IA como una comprobación en Internet.";
+    reply = String(reply || "").replace(/\\b(he comprobado|hemos comprobado|he verificado|hemos verificado|comprobado en fuentes oficiales|verificado en fuentes oficiales)\\b/gi, "no he podido verificar");
+    if (!/Transparencia de la comprobación|Aviso de verificación/i.test(reply)) reply += verificationNotice;
+
     const outputTokens = Math.max(1, Math.ceil(String(reply).length / 4));
     const updatedUsage = await writeUsage(env, usage, inputTokens + auditInputTokens + outputTokens);
     return json({
       reply: reply,
       usage: updatedUsage,
       token_estimate: { input: inputTokens + auditInputTokens, output: outputTokens },
-      preflight: { completed: true, place_checks: verification.places.length, map_provider: verification.provider }
+      preflight: { completed: hasMapEvidence, place_checks: checkedPlaces.length, map_provider: verification.provider, scope: "localización aproximada; no verifica datos comerciales ni horarios" }
     });
   } catch (e) {
     console.error("Fallo IA:", e.message);
