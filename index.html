@@ -391,7 +391,7 @@
     var identityData = googleIdentity ? googleIdentity.identity_data : {};
     var avatarCandidates = [metadata.picture, metadata.avatar_url, metadata.avatar, identityData.picture, identityData.avatar_url];
     var avatarUrl = avatarCandidates.find(function (value) {
-      return typeof value === "string" && /^https?:\\/\\//i.test(value);
+      return typeof value === "string" && (value.indexOf("https://") === 0 || value.indexOf("http://") === 0);
     }) || "";
     document.getElementById("account-name").textContent = displayName;
     document.getElementById("account-email").textContent = emailText;
