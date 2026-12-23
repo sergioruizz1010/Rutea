@@ -1247,18 +1247,56 @@ async function verifyRoutePlaces(reply, env) {
         console.error("Verificación cartográfica no disponible:", e.message);
       }
     }
+    // Segunda fuente pública de Internet: búsqueda de contexto en Wikipedia.
+    // Es una fuente secundaria, no sustituye a webs oficiales ni acredita horarios/precios.
+    let encyclopedia = null;
+    const wikiKey = "preflight:wiki:" + name.toLowerCase();
+    if (env.RUTAS) {
+      try {
+        const cachedWiki = await env.RUTAS.get(wikiKey);
+        if (cachedWiki) encyclopedia = JSON.parse(cachedWiki);
+      } catch (e) {}
+    }
+    if (!encyclopedia) {
+      try {
+        const wikiUrl = "https://es.wikipedia.org/w/api.php?action=query&list=search&srsearch=" +
+          encodeURIComponent(name) + "&format=json&utf8=1&srlimit=1";
+        const wikiResponse = await fetch(wikiUrl, {
+          headers: { "Accept": "application/json", "User-Agent": "RuteaTravelPlanner/1.0 (https://sergioruizz1010.github.io/Rutea/)" }
+        });
+        if (wikiResponse.ok) {
+          const wikiData = await wikiResponse.json();
+          const hit = wikiData && wikiData.query && wikiData.query.search && wikiData.query.search[0];
+          if (hit) {
+            encyclopedia = {
+              title: String(hit.title || "").slice(0, 180),
+              snippet: String(hit.snippet || "").replace(/<[^>]*>/g, "").slice(0, 500),
+              url: "https://es.wikipedia.org/wiki/" + encodeURIComponent(String(hit.title || "").replace(/ /g, "_"))
+            };
+          } else {
+            encyclopedia = { status: "no_match" };
+          }
+          if (env.RUTAS) {
+            try { await env.RUTAS.put(wikiKey, JSON.stringify(encyclopedia), { expirationTtl: 7 * 24 * 60 * 60 }); } catch (e) {}
+          }
+        }
+      } catch (e) {
+        console.error("Búsqueda enciclopédica no disponible:", e.message);
+      }
+    }
     results.push({
       requested: name,
       day: Number(item.dia) || null,
       status: result ? result.status : "not_checked",
-      matched_location: result && result.display_name ? result.display_name : null
+      matched_location: result && result.display_name ? result.display_name : null,
+      encyclopedia: encyclopedia
     });
   }
   return {
     checked: true,
-    provider: "OpenStreetMap Nominatim",
+    provider: "OpenStreetMap Nominatim + Wikipedia API",
     checked_at: new Date().toISOString(),
-    scope: "Solo existencia/localización aproximada; no confirma horarios, precios, apertura ni disponibilidad.",
+    scope: "Consulta de Internet para ubicación aproximada y contexto enciclopédico. Wikipedia es secundaria; no verifica horarios, precios, apertura, entradas, disponibilidad, vuelos ni hoteles.",
     places: results
   };
 }
@@ -1270,7 +1308,7 @@ async function auditBeforeSending(env, draft, messages, plan, verification) {
     "JERARQUÍA DE EVIDENCIA: los resultados cartográficos adjuntos solo indican coincidencias aproximadas de nombre/ubicación. Compara siempre requested con matched_location y detecta ciudad, barrio o país incompatibles. 'found' NO prueba que sea el lugar exacto, que esté abierto, que se pueda visitar ni que el horario/precio sea correcto. 'not_found' significa ÚNICAMENTE que esta búsqueda concreta no devolvió coincidencia; NO prueba inexistencia, no confirma que la ubicación indicada sea incorrecta y NO autoriza a sustituir el lugar. 'not_checked' significa que no hay comprobación. Nunca conviertas un resultado not_found en una afirmación de inexistencia.",
 "REGLA ANTI-SUSTITUCIONES INVENTADAS: no reemplaces un lugar por otro diciendo que está en la misma ubicación, barrio o recinto salvo que esa relación esté demostrada por la evidencia. No inventes nombres alternativos ni atribuyas a un parque, museo o mercado una localización común solo porque la búsqueda falló. Si no hay evidencia suficiente, conserva el lugar con etiqueta 'ubicación pendiente de confirmar' o retíralo sin proponer una sustitución no verificada.",
 "REGLA DE PRESUPUESTO: nunca afirmes que un plan cumple el presupuesto si la suma de las partidas máximas supera el límite. No basta con decir que los precios pueden variar. Muestra el total mínimo y máximo calculado y declara claramente 'NO CUMPLE' si el máximo excede el presupuesto. No inventes que has reducido costes si no has recalculado todas las partidas." ,
-    "LÍMITE DE FUENTES: en esta fase no tienes navegación web general ni acceso a webs oficiales. Nunca inventes que has consultado fuentes. No confirmes precios, horarios, cierres, días de apertura, reservas, disponibilidad, rutas de transporte, vuelos ni hoteles. Si son necesarios, márcalos como 'por confirmar' y di qué fuente oficial debe consultarse. No inventes direcciones ni enlaces.",
+    "FUENTES DE INTERNET DISPONIBLES: recibes resultados consultados en tiempo real de OpenStreetMap Nominatim y de la API de búsqueda de Wikipedia. Úsalos como evidencia limitada: OpenStreetMap para coincidencias aproximadas de ubicación; Wikipedia solo como contexto enciclopédico secundario. Compara los nombres y ubicaciones; una coincidencia no demuestra horarios, precios, apertura ni disponibilidad. Wikipedia no es fuente oficial. No digas que has consultado webs oficiales si no aparecen en la evidencia. Para precios, horarios, cierres, reservas, vuelos, hoteles y transporte, indica 'por confirmar en fuente oficial' salvo que exista evidencia específica. Nunca inventes enlaces ni resultados.",
     "AUDITORÍA GEOGRÁFICA OBLIGATORIA: para CADA lugar, comprueba que la ciudad/país y el barrio citados coinciden con la evidencia y con el destino; detecta lugares en barrios equivocados, nombres ambiguos, sitios duplicados, recintos que contienen otros museos/atracciones y visitas que en realidad son la misma entrada. No inventes una corrección de ubicación si no puedes sostenerla: elimina el barrio erróneo o indica ubicación pendiente de confirmar.",
     "AUDITORÍA DE RECINTOS Y ENTRADAS: detecta museos dentro de complejos mayores, entradas combinadas, acceso gratuito frente a servicios de pago, reservas obligatorias y tarifas por edad. Si no puedes comprobar la tarifa vigente, no des una cifra exacta: indica 'precio por confirmar en la web oficial'. No sumes dos veces una entrada combinada.",
     "AUDITORÍA DE APERTURAS: no programes una visita si la evidencia indica que está cerrada o si no se puede confirmar su apertura para las fechas del viaje. Sustitúyela por una alternativa cercana solo si puedes identificarla sin inventar; si no, deja una alternativa genérica claramente pendiente de elección. No afirmes que un sitio está abierto basándote en conocimiento antiguo.",
@@ -1379,7 +1417,7 @@ async function handleRuta(request, env) {
       reply: reply,
       usage: updatedUsage,
       token_estimate: { input: inputTokens + auditInputTokens, output: outputTokens },
-      preflight: { completed: hasMapEvidence, place_checks: checkedPlaces.length, map_provider: verification.provider, scope: "localización aproximada; no verifica datos comerciales ni horarios" }
+      preflight: { completed: hasMapEvidence, place_checks: checkedPlaces.length, map_provider: verification.provider, scope: "ubicación aproximada y contexto enciclopédico; no verifica datos comerciales ni horarios" }
     });
   } catch (e) {
     console.error("Fallo IA:", e.message);
