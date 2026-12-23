@@ -303,12 +303,14 @@
     if (!data) return;
     usageState = data;
     var used = Number(data.used || 0);
-    var limit = Number(data.limit || 5000);
-    var remaining = Math.max(0, limit - used);
-    document.getElementById("usage-count").textContent = used.toLocaleString("es-ES") + " / " + limit.toLocaleString("es-ES") + " tokens";
-    document.getElementById("usage-remaining").textContent = "· " + remaining.toLocaleString("es-ES") + " disponibles este mes";
-    document.getElementById("usage-fill").style.width = Math.min(100, used / limit * 100) + "%";
-    document.getElementById("usage-plan").textContent = "Free";
+    var unlimited = !!data.unlimited;
+    var limit = unlimited ? 0 : Number(data.limit || 5000);
+    var remaining = unlimited ? Infinity : Math.max(0, limit - used);
+    document.getElementById("usage-count").textContent = unlimited ? "Tokens ilimitados" : used.toLocaleString("es-ES") + " / " + limit.toLocaleString("es-ES") + " tokens";
+    document.getElementById("usage-remaining").textContent = unlimited ? "· Sin límite mensual" : "· " + remaining.toLocaleString("es-ES") + " disponibles este mes";
+    document.getElementById("usage-fill").style.width = unlimited ? "0%" : Math.min(100, used / limit * 100) + "%";
+    var planLabel = document.getElementById("usage-plan");
+    if (planLabel) planLabel.textContent = unlimited ? "Admin" : "Free";
   }
 
   async function refreshUsage() {
