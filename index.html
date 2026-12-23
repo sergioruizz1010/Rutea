@@ -228,6 +228,8 @@
       <button class="profile-menu-trigger" id="profile-menu-trigger" type="button" aria-label="Abrir menú de cuenta" aria-expanded="false">⋮</button>
       <div class="profile-menu hidden" id="profile-menu">
         <button id="change-account-name" type="button">Cambiar nombre</button>
+        <button id="change-account-photo" type="button">Cambiar foto</button>
+        <button id="reset-account-photo" type="button">Restaurar foto de Google</button>
         <button class="menu-logout" id="signout-button" type="button">Cerrar sesión</button>
       </div>
     </div>
@@ -394,7 +396,7 @@
       return identity.provider === "google" && identity.identity_data;
     });
     var identityData = googleIdentity ? googleIdentity.identity_data : {};
-    var avatarCandidates = [metadata.picture, metadata.avatar_url, metadata.avatar, identityData.picture, identityData.avatar_url];
+    var avatarCandidates = [metadata.rutea_avatar_url, metadata.picture, metadata.avatar_url, metadata.avatar, identityData.picture, identityData.avatar_url];
     var avatarUrl = avatarCandidates.find(function (value) {
       return typeof value === "string" && (value.indexOf("https://") === 0 || value.indexOf("http://") === 0);
     }) || "";
@@ -430,6 +432,13 @@
     refreshUsage();
     input.focus();
   }
+
+  var avatarFileInput = document.createElement("input");
+  avatarFileInput.type = "file";
+  avatarFileInput.accept = "image/jpeg,image/png,image/webp";
+  avatarFileInput.style.display = "none";
+  avatarFileInput.id = "avatar-file-input";
+  document.body.appendChild(avatarFileInput);
 
   var profileMenu = document.getElementById("profile-menu");
   var profileMenuTrigger = document.getElementById("profile-menu-trigger");
@@ -469,6 +478,91 @@
       window.alert("No se pudo actualizar el nombre: " + (error.message || "Inténtalo de nuevo."));
     } finally {
       changeButton.disabled = false;
+    }
+  });
+
+  document.getElementById("change-account-photo").addEventListener("click", function () {
+    profileMenu.classList.add("hidden");
+    profileMenuTrigger.setAttribute("aria-expanded", "false");
+    avatarFileInput.click();
+  });
+
+  avatarFileInput.addEventListener("change", async function () {
+    var file = avatarFileInput.files && avatarFileInput.files[0];
+    if (!file) return;
+    if (["image/jpeg", "image/png", "image/webp"].indexOf(file.type) === -1) {
+      window.alert("Elige una imagen JPG, PNG o WebP.");
+      avatarFileInput.value = "";
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      window.alert("La imagen debe ocupar como máximo 2 MB.");
+      avatarFileInput.value = "";
+      return;
+    }
+    if (!currentUser || !currentUser.id) {
+      window.alert("Inicia sesión para cambiar tu foto.");
+      avatarFileInput.value = "";
+      return;
+    }
+    var photoButton = document.getElementById("change-account-photo");
+    photoButton.disabled = true;
+    photoButton.textContent = "Subiendo foto...";
+    try {
+      var avatarPath = currentUser.id + "/avatar";
+      var uploadResult = await supabaseClient.storage.from("rutea-avatars").upload(avatarPath, file, {
+        cacheControl: "3600",
+        contentType: file.type,
+        upsert: true
+      });
+      if (uploadResult.error) throw uploadResult.error;
+      var publicResult = supabaseClient.storage.from("rutea-avatars").getPublicUrl(avatarPath);
+      var avatarPublicUrl = publicResult && publicResult.data ? publicResult.data.publicUrl : "";
+      if (!avatarPublicUrl) throw new Error("No se pudo obtener la dirección de la foto.");
+      var metadataResult = await supabaseClient.auth.updateUser({ data: { rutea_avatar_url: avatarPublicUrl } });
+      if (metadataResult.error) throw metadataResult.error;
+      currentUser = metadataResult.data.user || currentUser;
+      if (!currentUser.user_metadata) currentUser.user_metadata = {};
+      currentUser.user_metadata.rutea_avatar_url = avatarPublicUrl;
+      var avatar = document.getElementById("account-avatar");
+      var fallback = document.getElementById("account-avatar-fallback");
+      avatar.onerror = function () {
+        avatar.removeAttribute("src");
+        avatar.style.display = "none";
+        fallback.style.display = "grid";
+      };
+      avatar.src = avatarPublicUrl + "?v=" + Date.now();
+      avatar.alt = "Foto de perfil de " + (document.getElementById("account-name").textContent || "tu cuenta");
+      avatar.style.display = "block";
+      fallback.style.display = "none";
+      window.alert("¡Foto de perfil actualizada!");
+    } catch (error) {
+      window.alert("No se pudo cambiar la foto: " + (error.message || "Inténtalo de nuevo."));
+    } finally {
+      photoButton.disabled = false;
+      photoButton.textContent = "Cambiar foto";
+      avatarFileInput.value = "";
+    }
+  });
+
+  document.getElementById("reset-account-photo").addEventListener("click", async function () {
+    profileMenu.classList.add("hidden");
+    profileMenuTrigger.setAttribute("aria-expanded", "false");
+    if (!currentUser) return;
+    var resetButton = document.getElementById("reset-account-photo");
+    resetButton.disabled = true;
+    try {
+      var resetResult = await supabaseClient.auth.updateUser({ data: { rutea_avatar_url: null } });
+      if (resetResult.error) throw resetResult.error;
+      currentUser = resetResult.data.user || currentUser;
+      if (!currentUser.user_metadata) currentUser.user_metadata = {};
+      delete currentUser.user_metadata.rutea_avatar_url;
+      enterApp(currentUser);
+      window.alert("Se ha restaurado tu foto original.");
+    } catch (error) {
+      window.alert("No se pudo restaurar la foto: " + (error.message || "Inténtalo de nuevo."));
+    } finally {
+      resetButton.disabled = false;
     }
   });
 
