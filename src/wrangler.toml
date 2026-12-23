@@ -1,6 +1,6 @@
-name = "mi-worker"
+name = "rutas-viaje"
 main = "index.js"
-compatibility_date = "2026-12-09"
+compatibility_date = "2026-12-17"
 
 [[kv_namespaces]]
 binding = "RUTAS"
