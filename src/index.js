@@ -1199,6 +1199,102 @@ async function handleUsage(request, env) {
   }
 }
 
+
+const PREFLIGHT_DELAY_MS = 1100;
+const PREFLIGHT_MAX_PLACES = 8;
+
+async function verifyRoutePlaces(reply, env) {
+  const match = String(reply || "").match(/\\[\\[MAPA\\]\\]([\\s\\S]*?)\\[\\[\\/MAPA\\]\\]/i);
+  if (!match) return { checked: false, provider: "OpenStreetMap Nominatim", places: [] };
+  let places;
+  try { places = JSON.parse(match[1]); } catch (e) {
+    return { checked: true, provider: "OpenStreetMap Nominatim", places: [], warning: "El bloque del mapa no contiene JSON válido." };
+  }
+  if (!Array.isArray(places)) return { checked: true, provider: "OpenStreetMap Nominatim", places: [] };
+  const results = [];
+  let lastRequestAt = 0;
+  for (const item of places.slice(0, PREFLIGHT_MAX_PLACES)) {
+    const name = String(item && item.lugar || "").trim().slice(0, 180);
+    if (!name) continue;
+    const cacheKey = "preflight:place:" + name.toLowerCase();
+    let result = null;
+    if (env.RUTAS) {
+      try {
+        const cached = await env.RUTAS.get(cacheKey);
+        if (cached) result = JSON.parse(cached);
+      } catch (e) {}
+    }
+    if (!result) {
+      const wait = PREFLIGHT_DELAY_MS - (Date.now() - lastRequestAt);
+      if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+      try {
+        lastRequestAt = Date.now();
+        const url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=es&q=" + encodeURIComponent(name);
+        const response = await fetch(url, {
+          headers: {
+            "Accept": "application/json",
+            "User-Agent": "RuteaTravelPlanner/1.0 (place verification; https://sergioruizz1010.github.io/Rutea/)"
+          }
+        });
+        if (response.ok) {
+          const data = await response.json();
+          if (Array.isArray(data) && data.length) {
+            result = { status: "found", display_name: String(data[0].display_name || "").slice(0, 240), lat: Number(data[0].lat), lon: Number(data[0].lon) };
+          } else {
+            result = { status: "not_found" };
+          }
+          if (env.RUTAS) {
+            try { await env.RUTAS.put(cacheKey, JSON.stringify(result), { expirationTtl: 30 * 24 * 60 * 60 }); } catch (e) {}
+          }
+        }
+      } catch (e) {
+        console.error("Verificación cartográfica no disponible:", e.message);
+      }
+    }
+    results.push({
+      requested: name,
+      day: Number(item.dia) || null,
+      status: result ? result.status : "not_checked",
+      matched_location: result && result.display_name ? result.display_name : null
+    });
+  }
+  return {
+    checked: true,
+    provider: "OpenStreetMap Nominatim",
+    checked_at: new Date().toISOString(),
+    scope: "Solo existencia/localización aproximada; no confirma horarios, precios, apertura ni disponibilidad.",
+    places: results
+  };
+}
+
+async function auditBeforeSending(env, draft, messages, plan, verification) {
+  const auditInstruction = [
+    "Eres el auditor de calidad previo al envío de Rutea. Revisa y CORRIGE el borrador antes de que llegue al usuario.",
+    "No describas tu proceso interno. Devuelve directamente la versión final corregida.",
+    "Contrasta el borrador con los resultados cartográficos adjuntos. Un resultado found solo respalda que existe una coincidencia geográfica aproximada; no confirma horarios, precios, apertura, calidad, disponibilidad ni que sea el lugar exacto pretendido.",
+    "Un resultado not_found significa que no se ha encontrado coincidencia en esta consulta, no demuestra que el lugar no exista. Si not_checked, no afirmes que se ha comprobado.",
+    "No tienes acceso a navegación web general ni a fuentes oficiales en esta fase. Por tanto, NUNCA marques precios, horarios, vuelos, alojamiento, tarifas, disponibilidad, eventos o reservas como verificados. Márcalos como estimaciones o pendientes de confirmar e indica qué fuente oficial debe consultarse.",
+    "Comprueba antes de responder: (1) destino, fechas/duración y número de viajeros; (2) consistencia de días y noches; (3) lugares duplicados; (4) proximidad geográfica y orden lógico; (5) horarios compatibles y tiempo suficiente para desplazamientos/comidas; (6) entradas combinadas y posibles cierres, sin inventar sus condiciones; (7) suma aritmética de cada partida y total; (8) que el presupuesto incluya ida/vuelta, alojamiento, tasas, equipaje, traslados, transporte local, comidas, actividades y margen cuando correspondan; (9) que las estimaciones sean plausibles y estén claramente etiquetadas; (10) que restaurantes y sitios estén identificados con ciudad y país; (11) que las alternativas sean realmente útiles y estén bien ubicadas; (12) que el bloque [[MAPA]] o [[DESTINOS]] siga siendo JSON válido y coherente con el texto.",
+    "Si falta información esencial, declara la suposición; no inventes fechas ni disponibilidad. Si el presupuesto no cuadra, dilo y ofrece ajustes. Elimina afirmaciones falsas o no sustentadas. No inventes URLs ni fuentes.",
+    "Mantén el idioma del usuario, la estructura de Rutea y el bloque técnico final exacto cuando corresponda."
+  ].join("\\n");
+  const evidence = JSON.stringify(verification);
+  const auditMessages = [
+    { role: "user", content: auditInstruction + "\\n\\nCONTEXTO ORIGINAL DEL VIAJE:\\n" + messages.map(m => m.role.toUpperCase() + ": " + m.content).join("\\n").slice(-5000) + "\\n\\nRESULTADOS DE CONTRASTE:\\n" + evidence + "\\n\\nBORRADOR QUE DEBES CORREGIR:\\n" + String(draft).slice(0, 12000) }
+  ];
+  try {
+    return await askCloudflareModel(env, PRIMARY_MODEL, auditMessages, plan);
+  } catch (primaryError) {
+    console.error("Auditor IA principal no disponible:", primaryError.message);
+    try {
+      if (env.GROQ_API_KEY) return await askGroq(env, auditMessages, plan);
+    } catch (groqError) {
+      console.error("Auditor Groq no disponible:", groqError.message);
+    }
+    return await askCloudflare(env, auditMessages, plan);
+  }
+}
+
 async function handleRuta(request, env) {
   let body;
   try {
@@ -1249,9 +1345,23 @@ async function handleRuta(request, env) {
         reply = await askCloudflare(env, messages, usage.plan);
       }
     }
+    // Comprobación obligatoria antes de mostrar la respuesta al usuario.
+    const verification = await verifyRoutePlaces(reply, env);
+    const auditInputTokens = estimateTokens([
+      { content: String(reply) },
+      { content: JSON.stringify(verification) },
+      { content: "Auditoría previa de itinerario, presupuesto, horarios, fuentes y coherencia." }
+    ]);
+    reply = await auditBeforeSending(env, reply, messages, usage.plan, verification);
     const outputTokens = Math.max(1, Math.ceil(String(reply).length / 4));
-    const updatedUsage = await writeUsage(env, usage, inputTokens + outputTokens);
-    return json({ reply: reply, usage: updatedUsage, token_estimate: { input: inputTokens, output: outputTokens } });
+    const auditOutputTokens = Math.max(1, Math.ceil(String(reply).length / 4));
+    const updatedUsage = await writeUsage(env, usage, inputTokens + auditInputTokens + outputTokens + auditOutputTokens);
+    return json({
+      reply: reply,
+      usage: updatedUsage,
+      token_estimate: { input: inputTokens + auditInputTokens, output: outputTokens + auditOutputTokens },
+      preflight: { completed: true, place_checks: verification.places.length, map_provider: verification.provider }
+    });
   } catch (e) {
     console.error("Fallo IA:", e.message);
     return json({ error: "El servicio de IA no está disponible ahora mismo. Inténtalo de nuevo en unos minutos." }, 503);
