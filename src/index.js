@@ -1095,7 +1095,7 @@ async function askCloudflare(env, messages, plan) {
 }
 
 
-const FREE_MONTHLY_TOKENS = 1000;
+const FREE_MONTHLY_TOKENS = 5000;
 
 const OWNER_EMAIL = "jrlucha5@gmail.com";
 const SUPABASE_URL = "https://bngynsymychwuqqlqygx.supabase.co";
