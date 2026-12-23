@@ -158,7 +158,9 @@
   .google-btn:disabled{opacity:.6;cursor:wait}
   .google-mark{width:19px;height:19px;flex:none}
   .accountbar{display:grid;grid-template-columns:minmax(210px,1fr) minmax(190px,1.1fr) auto;align-items:center;gap:18px}
-  .accountbar{position:sticky;top:0;z-index:2000;margin-top:0;}
+  .accountbar:not(.hidden){position:fixed;top:8px;left:50%;transform:translateX(-50%);width:calc(100% - 32px);max-width:1068px;margin:0;z-index:2000;}
+  body.has-accountbar{padding-top:92px;}
+  @media(max-width:650px){body.has-accountbar{padding-top:150px;}.accountbar:not(.hidden){width:calc(100% - 20px);top:6px;}}
   .account-profile{display:flex;align-items:center;gap:10px;min-width:0;position:relative}
   .profile-menu-wrap{position:relative;flex:none}
   .profile-menu-trigger{width:30px;height:34px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:22px;line-height:1;cursor:pointer;display:grid;place-items:center}
@@ -376,11 +378,13 @@
   function enterApp(user) {
     if (!user) {
       currentUser = null;
+      document.body.classList.remove("has-accountbar");
       accountbar.classList.add("hidden");
       welcome.classList.remove("off");
       return;
     }
     currentUser = user;
+    document.body.classList.add("has-accountbar");
     welcome.classList.add("off");
     accountbar.classList.remove("hidden");
     var metadata = currentUser && currentUser.user_metadata ? currentUser.user_metadata : {};
@@ -581,6 +585,7 @@
       return;
     }
     currentUser = null;
+    document.body.classList.remove("has-accountbar");
     accountbar.classList.add("hidden");
     welcome.classList.remove("off");
     authForm.classList.remove("open");
@@ -597,6 +602,7 @@
       enterApp(session.user);
     } else if (event === "SIGNED_OUT") {
       currentUser = null;
+      document.body.classList.remove("has-accountbar");
       accountbar.classList.add("hidden");
       welcome.classList.remove("off");
     }
