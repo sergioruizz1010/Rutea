@@ -153,6 +153,10 @@
   .auth-links{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
   .auth-link{border:0;background:transparent;color:#9da8ff;font:inherit;font-size:.8rem;cursor:pointer;padding:4px 0}
   .auth-status{min-height:18px;color:#b9c7df;font-size:.82rem;line-height:1.45}
+  .google-btn{display:flex;align-items:center;justify-content:center;gap:11px;width:100%;border:1px solid #d5d9e2;border-radius:13px;padding:13px 16px;background:#fff;color:#202124;font:inherit;font-weight:700;cursor:pointer;transition:background .15s,border-color .15s}
+  .google-btn:hover{background:#f7f8fa;border-color:#aeb4c0}
+  .google-btn:disabled{opacity:.6;cursor:wait}
+  .google-mark{width:19px;height:19px;flex:none}
   .account-user{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:.8rem;color:var(--muted)}
   .account-user button{border:1px solid var(--border);border-radius:9px;background:transparent;color:var(--text);padding:7px 10px;cursor:pointer;font:inherit}
   @media(max-width:850px){.welcome-screen{grid-template-columns:1fr;gap:30px;align-content:start;padding:25px 18px}.welcome-brand{margin-bottom:38px}.welcome-left{max-width:620px}.welcome-title{font-size:clamp(2.8rem,13vw,4.4rem)}.welcome-panel{justify-self:center;max-width:560px}.welcome-points{margin-top:20px}}
@@ -177,6 +181,10 @@
       <button class="welcome-btn primary" id="guest-access" type="button">Explorar Rutea gratis <span aria-hidden="true">→</span></button>
       <button class="welcome-btn" id="login-placeholder" type="button">Iniciar sesión</button>
       <button class="welcome-btn" id="signup-placeholder" type="button">Crear una cuenta</button>
+      <button class="google-btn" id="google-login" type="button">
+        <svg class="google-mark" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.06 13.22l7.98 6.19C11.93 13.72 17.48 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.76 7.18l7.73 6C44.42 37.99 46.98 31.91 46.98 24.55z"/><path fill="#FBBC05" d="M10.04 28.59A14.4 14.4 0 0 1 9.25 24c0-1.59.27-3.13.76-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.87.93 7.52 2.56 10.78l7.48-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.8l-7.73-6c-2.14 1.45-4.88 2.3-8.18 2.3-6.52 0-12.07-4.22-13.96-9.91l-7.48 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+        Continuar con Google
+      </button>
     </div>
     <form class="auth-form" id="auth-form">
       <label id="auth-email-label">Correo electrónico<input id="auth-email" type="email" autocomplete="email" placeholder="tu@correo.com" required></label>
@@ -365,6 +373,25 @@
     authForm.classList.remove("open");
     authStatus.textContent = "";
     authMode = "login";
+  });
+
+  document.getElementById("google-login").addEventListener("click", async function () {
+    var googleButton = this;
+    googleButton.disabled = true;
+    authStatus.textContent = "Conectando con Google...";
+    welcomeNotice.textContent = "";
+    try {
+      var result = await supabaseClient.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: location.origin + location.pathname }
+      });
+      if (result.error) throw result.error;
+    } catch (error) {
+      authStatus.textContent = error && error.message
+        ? "No se pudo iniciar sesión con Google: " + error.message
+        : "No se pudo iniciar sesión con Google.";
+      googleButton.disabled = false;
+    }
   });
 
   authForm.addEventListener("submit", async function (event) {
