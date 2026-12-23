@@ -1346,14 +1346,14 @@ async function auditBeforeSending(env, draft, messages, plan, verification) {
 function extractBudgetLimit(messages, fallback) {
   const text = (messages || []).filter(m => m.role === "user").map(m => m.content || "").join("\n");
   const patterns = [
-    /presupuesto\\s+(?:máximo|maximo|total)\\s*(?:de|:)?\\s*([0-9][0-9.,]*)\\s*€/i,
-    /máximo\\s+(?:de\\s+)?([0-9][0-9.,]*)\\s*€/i,
-    /hasta\\s+([0-9][0-9.,]*)\\s*€/i
+    /presupuesto\s+(?:máximo|maximo|total)\s*(?:de|:)?\s*([0-9][0-9.,]*)\s*€/i,
+    /máximo\s+(?:de\s+)?([0-9][0-9.,]*)\s*€/i,
+    /hasta\s+([0-9][0-9.,]*)\s*€/i
   ];
   for (const re of patterns) {
     const m = text.match(re);
     if (m) {
-      const n = Number(m[1].replace(/\\./g, "").replace(",", "."));
+      const n = Number(m[1].replace(/\./g, "").replace(",", "."));
       if (Number.isFinite(n) && n > 0) return n;
     }
   }
@@ -1363,19 +1363,19 @@ function extractBudgetLimit(messages, fallback) {
 function applyDeterministicChecks(reply, verification, messages) {
   let text = String(reply || "");
   let budgetBlock = null;
-  const match = text.match(/\\[\\[PRESUPUESTO\\]\\]([\\s\\S]*?)\\[\\[\\/PRESUPUESTO\\]\\]/i);
+  const match = text.match(/\[\[PRESUPUESTO\]\]([\s\S]*?)\[\[\/PRESUPUESTO\]\]/i);
   if (match) {
     try { budgetBlock = JSON.parse(match[1]); } catch (e) {}
     text = text.replace(match[0], "").trim();
   }
 
   // Elimina afirmaciones de consulta a plataformas que Rutea no ha llamado.
-  const unsupportedSources = /\\b(Skyscanner|TripAdvisor|Booking\\.com|GetYourGuide|Airbnb|Google Maps|Rome2Rio)\\b/gi;
+  const unsupportedSources = /\b(Skyscanner|TripAdvisor|Booking\.com|GetYourGuide|Airbnb|Google Maps|Rome2Rio)\b/gi;
   if (unsupportedSources.test(text)) {
-    text = text.replace(/[^\\n]*(?:Skyscanner|TripAdvisor|Booking\\.com|GetYourGuide|Airbnb|Google Maps|Rome2Rio)[^\\n]*/gi,
+    text = text.replace(/[^\n]*(?:Skyscanner|TripAdvisor|Booking\.com|GetYourGuide|Airbnb|Google Maps|Rome2Rio)[^\n]*/gi,
       "Dato retirado: se mencionaba una plataforma que Rutea no ha consultado en esta solicitud; información pendiente de confirmar.");
   }
-  text = text.replace(/(?:verificado|verificada|verificados|verificadas)\\s+(?:en|por)\\s+(?:fuentes?\\s+oficiales?|webs?\\s+oficiales?)/gi, "pendiente de confirmar en fuente oficial");
+  text = text.replace(/(?:verificado|verificada|verificados|verificadas)\s+(?:en|por)\s+(?:fuentes?\s+oficiales?|webs?\s+oficiales?)/gi, "pendiente de confirmar en fuente oficial");
 
   const places = (verification && Array.isArray(verification.places)) ? verification.places : [];
   const osmChecked = places.filter(p => p.status === "found" || p.status === "not_found").length;
@@ -1388,8 +1388,8 @@ function applyDeterministicChecks(reply, verification, messages) {
     "- Wikipedia API: " + wikiChecked + " búsquedas con respuesta; contexto enciclopédico secundario, no fuente oficial.",
     "- No se han consultado Skyscanner, TripAdvisor, Booking.com, Airbnb ni GetYourGuide. Tampoco se han comprobado precios, horarios, reservas, vuelos ni disponibilidad."
   ];
-  text = text.replace(/\\n?---\\n\\*\\*Fuentes consultadas[\\s\\S]*?(?=\\n\\n|$)/i, "");
-  text += sourceLines.join("\\n");
+  text = text.replace(/\n?---\n\*\*Fuentes consultadas[\s\S]*?(?=\n\n|$)/i, "");
+  text += sourceLines.join("\n");
 
   const limit = extractBudgetLimit(messages, budgetBlock && budgetBlock.limite_total_eur);
   if (budgetBlock && Array.isArray(budgetBlock.partidas)) {
@@ -1405,20 +1405,20 @@ function applyDeterministicChecks(reply, verification, messages) {
       }
     }
     const incomplete = budgetBlock.completo !== true || missing.length > 0;
-    text += "\\n\\n**Control matemático del presupuesto (totales del grupo)**\\n";
-    text += "- Suma de partidas con cifras: " + min.toFixed(2) + "–" + max.toFixed(2) + " €.\\n";
-    if (missing.length) text += "- Partidas sin cifra verificable: " + missing.join(", ") + ".\\n";
+    text += "\n\n**Control matemático del presupuesto (totales del grupo)**\n";
+    text += "- Suma de partidas con cifras: " + min.toFixed(2) + "–" + max.toFixed(2) + " €.\n";
+    if (missing.length) text += "- Partidas sin cifra verificable: " + missing.join(", ") + ".\n";
     if (limit !== null) {
-      text += "- Límite indicado: " + limit.toFixed(2) + " €.\\n";
-      if (max > limit) text += "- **NO CUMPLE:** el máximo calculado supera el límite en " + (max-limit).toFixed(2) + " €.\\n";
-      else if (incomplete) text += "- **NO SE PUEDE CONFIRMAR:** el máximo conocido no supera el límite, pero faltan partidas o precios.\\n";
-      else text += "- **CUMPLE SEGÚN LAS ESTIMACIONES INTRODUCIDAS:** el máximo no supera el límite; los precios siguen siendo estimaciones salvo fuente actual.\\n";
+      text += "- Límite indicado: " + limit.toFixed(2) + " €.\n";
+      if (max > limit) text += "- **NO CUMPLE:** el máximo calculado supera el límite en " + (max-limit).toFixed(2) + " €.\n";
+      else if (incomplete) text += "- **NO SE PUEDE CONFIRMAR:** el máximo conocido no supera el límite, pero faltan partidas o precios.\n";
+      else text += "- **CUMPLE SEGÚN LAS ESTIMACIONES INTRODUCIDAS:** el máximo no supera el límite; los precios siguen siendo estimaciones salvo fuente actual.\n";
     } else {
-      text += "- No se ha podido identificar un límite numérico fiable en el mensaje original.\\n";
+      text += "- No se ha podido identificar un límite numérico fiable en el mensaje original.\n";
     }
-    if (incomplete) text += "- Este subtotal no es un coste total cerrado porque faltan datos.\\n";
+    if (incomplete) text += "- Este subtotal no es un coste total cerrado porque faltan datos.\n";
   } else {
-    text += "\\n\\n**Control matemático del presupuesto:** no se recibió el bloque de partidas estructurado; por seguridad, no puedo certificar ni sumar el total. El presupuesto queda pendiente de desglose numérico.\\n";
+    text += "\n\n**Control matemático del presupuesto:** no se recibió el bloque de partidas estructurado; por seguridad, no puedo certificar ni sumar el total. El presupuesto queda pendiente de desglose numérico.\n";
   }
   return text;
 }
