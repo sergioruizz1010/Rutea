@@ -383,19 +383,30 @@
     welcome.classList.add("off");
     accountbar.classList.remove("hidden");
     var metadata = currentUser && currentUser.user_metadata ? currentUser.user_metadata : {};
-    var displayName = metadata.full_name || metadata.name || (currentUser.email ? currentUser.email.split("@")[0] : "Tu cuenta");
+    var displayName = metadata.rutea_display_name || metadata.full_name || metadata.name || (currentUser.email ? currentUser.email.split("@")[0] : "Tu cuenta");
     var emailText = currentUser.email || "Cuenta conectada";
-    var avatarUrl = metadata.avatar_url || metadata.picture || "";
+    var googleIdentity = (currentUser.identities || []).find(function (identity) {
+      return identity.provider === "google" && identity.identity_data;
+    });
+    var identityData = googleIdentity ? googleIdentity.identity_data : {};
+    var avatarCandidates = [metadata.picture, metadata.avatar_url, metadata.avatar, identityData.picture, identityData.avatar_url];
+    var avatarUrl = avatarCandidates.find(function (value) {
+      return typeof value === "string" && /^https?:\\/\\//i.test(value);
+    }) || "";
     document.getElementById("account-name").textContent = displayName;
     document.getElementById("account-email").textContent = emailText;
     var avatar = document.getElementById("account-avatar");
     var fallback = document.getElementById("account-avatar-fallback");
+    avatar.onerror = function () {
+      avatar.removeAttribute("src");
+      avatar.style.display = "none";
+      fallback.style.display = "grid";
+    };
     if (avatarUrl) {
       avatar.src = avatarUrl;
       avatar.alt = "Foto de perfil de " + displayName;
       avatar.style.display = "block";
       fallback.style.display = "none";
-      avatar.onerror = function () { avatar.style.display = "none"; fallback.style.display = "grid"; };
     } else {
       avatar.removeAttribute("src");
       avatar.style.display = "none";
@@ -441,9 +452,11 @@
     var changeButton = document.getElementById("change-account-name");
     changeButton.disabled = true;
     try {
-      var updateResult = await supabaseClient.auth.updateUser({ data: { full_name: newName, name: newName } });
+      var updateResult = await supabaseClient.auth.updateUser({ data: { rutea_display_name: newName } });
       if (updateResult.error) throw updateResult.error;
       currentUser = updateResult.data.user || currentUser;
+      if (!currentUser.user_metadata) currentUser.user_metadata = {};
+      currentUser.user_metadata.rutea_display_name = newName;
       document.getElementById("account-name").textContent = newName;
       var fallback = document.getElementById("account-avatar-fallback");
       fallback.textContent = newName.charAt(0).toUpperCase();
@@ -579,13 +592,27 @@
       welcome.classList.remove("off");
       showAuth("update");
       authStatus.textContent = "Elige una contraseña nueva para tu cuenta.";
-    } else if (session && event === "SIGNED_IN") {
+    } else if (session && (event === "INITIAL_SESSION" || event === "SIGNED_IN" || event === "USER_UPDATED")) {
       enterApp(session.user);
+    } else if (event === "SIGNED_OUT") {
+      currentUser = null;
+      accountbar.classList.add("hidden");
+      welcome.classList.remove("off");
     }
   });
 
   supabaseClient.auth.getSession().then(function (result) {
-    if (result.data && result.data.session) enterApp(result.data.session.user);
+    if (result.error) throw result.error;
+    if (result.data && result.data.session) {
+      enterApp(result.data.session.user);
+    } else {
+      accountbar.classList.add("hidden");
+      welcome.classList.remove("off");
+    }
+  }).catch(function (error) {
+    console.warn("No se pudo recuperar la sesión de Rutea:", error);
+    accountbar.classList.add("hidden");
+    welcome.classList.remove("off");
   });
   var chat = document.getElementById("chat");
   var chips = document.getElementById("chips");
