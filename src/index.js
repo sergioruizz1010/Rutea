@@ -1316,6 +1316,7 @@ async function auditBeforeSending(env, draft, messages, plan, verification) {
     "AUDITORÍA DE APERTURAS: no programes una visita si la evidencia indica que está cerrada o si no se puede confirmar su apertura para las fechas del viaje. Sustitúyela por una alternativa cercana solo si puedes identificarla sin inventar; si no, deja una alternativa genérica claramente pendiente de elección. No afirmes que un sitio está abierto basándote en conocimiento antiguo.",
     "AUDITORÍA TEMPORAL Y DE TRANSPORTE: valida que el día 1 y el último día contemplen llegada/salida, check-in/check-out, equipaje y horarios de transporte. Comprueba que cada actividad quepa en su franja, añade traslados realistas, pausas y margen. No pongas dos visitas lejanas seguidas sin explicar el transporte. No programes excursiones a ciudades distintas el mismo día salvo que los tiempos estén justificados. Comprueba que el medio de transporte propuesto exista y sea viable entre origen y destino: no presentes como directo un trayecto internacional que requiera conexiones; no inventes trenes, vuelos ni horarios. Si no tienes datos actuales, deja el trayecto y su duración como pendientes y no construyas el horario del primer/último día sobre una hora de llegada inventada. Una sola salida y una sola llegada por trayecto; elimina regresos duplicados y actividades posteriores a la salida.",
 "REVISIÓN DE ESTRUCTURA POR DÍAS: detecta visitas repetidas en distintos días, títulos que no coinciden con las actividades, actividades duplicadas, días con regreso a origen antes de otras visitas y bloques mañana/tarde/noche cronológicamente imposibles. El día final debe terminar con el regreso; no programes almuerzo o visitas después de una salida ya fijada. Si el usuario no ha indicado fechas ni horarios, no inventes horas de llegada/salida: usa franjas orientativas y advierte que dependen del transporte.",
+    "REGLA DETERMINISTA ANTI-DUPLICADOS: una misma atracción no puede aparecer como visita programada en dos días distintos, salvo que el usuario solicite expresamente repetirla. Si el usuario ya la ha incluido en un día, no la vuelvas a añadir en otro. No confundas variantes de nombre del mismo lugar (por ejemplo, Castillo de San Ángel y Castel Sant’Angelo); conserva una sola denominación y una sola visita. Mantén exactamente los encabezados ## Día 1, ## Día 2, etc., con mañana, tarde y noche bajo el día correcto. No mezcles secciones entre días.",
 "FORMATO DE PRESUPUESTO OBLIGATORIO: conserva el bloque [[PRESUPUESTO]] JSON y marca incluido:true en TODAS las partidas que formen parte del viaje; incluido:false solo para gastos expresamente excluidos. El margen también se suma. Debe contener limite_total_eur, moneda, completo y partidas con concepto, min, max y unidad='total_grupo'. Si falta una cifra, null y completo:false. No inventes precios.",
     "PROHIBICIÓN DE HORARIOS NO VERIFICADOS: no uses las palabras verificado/confirmado para horarios, aperturas, cierres o tarifas. Los datos recibidos solo permiten contrastar ubicaciones aproximadas y contexto enciclopédico. Sustituye afirmaciones horarias concretas por 'horario pendiente de consultar en la web oficial'.",
 "AUDITORÍA MATEMÁTICA OBLIGATORIA: convierte todas las partidas a coste total del grupo antes de sumar. Multiplica alojamiento por número de noches y precio por habitación/noche; comidas por personas y días; transporte por personas e ida/vuelta; entradas por personas y número de visitas. Muestra subtotales numéricos y suma final verificable. Si solo hay rangos, suma mínimos y máximos por separado. El margen también cuenta dentro del presupuesto máximo. No declares viable un viaje si el máximo del rango supera el presupuesto. Si faltan precios, presenta un total provisional claramente incompleto, nunca un total cerrado.",
@@ -1366,42 +1367,88 @@ function applyDeterministicChecks(reply, verification, messages) {
   let text = String(reply || "");
   let budgetBlock = null;
 
-  // Acepta el bloque técnico incluso si el modelo omite accidentalmente los marcadores.
-  const tagged = text.match(/\\[\\[PRESUPUESTO\\]\\]([\\s\\S]*?)\\[\\[\\/PRESUPUESTO\\]\\]/i);
+  // Extrae el presupuesto con marcadores correctos; admite JSON sin marcadores.
+  const tagged = text.match(/\[\[PRESUPUESTO\]\]([\s\S]*?)\[\[\/PRESUPUESTO\]\]/i);
   if (tagged) {
-    try { budgetBlock = JSON.parse(tagged[1]); } catch (e) {}
+    try { budgetBlock = JSON.parse(tagged[1].trim()); } catch (e) {}
     text = text.replace(tagged[0], "").trim();
   }
   if (!budgetBlock) {
-    const start = text.indexOf('"limite_total_eur"');
-    if (start >= 0) {
-      const open = text.lastIndexOf("{", start);
+    const startJson = text.indexOf('"limite_total_eur"');
+    if (startJson >= 0) {
+      const open = text.lastIndexOf("{", startJson);
       if (open >= 0) {
-        let depth = 0, quoted = false, escaped = false, end = -1;
+        let depth = 0, quoted = false, escaped = false, finish = -1;
         for (let i = open; i < text.length; i++) {
           const c = text[i];
           if (quoted) {
             if (escaped) escaped = false;
-            else if (c === "\\\\") escaped = true;
+            else if (c === "\\") escaped = true;
             else if (c === '"') quoted = false;
           } else if (c === '"') quoted = true;
           else if (c === "{") depth++;
-          else if (c === "}" && --depth === 0) { end = i + 1; break; }
+          else if (c === "}") {
+            depth--;
+            if (depth === 0) { finish = i + 1; break; }
+          }
         }
-        if (end > open) {
-          try { budgetBlock = JSON.parse(text.slice(open, end)); text = (text.slice(0, open) + text.slice(end)).trim(); } catch (e) {}
+        if (finish > open) {
+          try {
+            budgetBlock = JSON.parse(text.slice(open, finish));
+            text = (text.slice(0, open) + text.slice(finish)).trim();
+          } catch (e) {}
         }
       }
     }
   }
 
-  // Los únicos servicios externos consultados son OSM y Wikipedia.
-  text = text.replace(/(?:verificado|verificada|verificados|verificadas|confirmado|confirmada|confirmados|confirmadas)\\s*:\\s*[^\\n]*/gi,
+  // Elimina afirmaciones de verificación que no pueden respaldar OSM/Wikipedia.
+  text = text.replace(/(?:verificado|verificada|verificados|verificadas|confirmado|confirmada|confirmados|confirmadas)\s*:\s*[^\n]*/gi,
     "pendiente de consultar en una fuente oficial.");
-  text = text.replace(/(?:está|esta|se encuentra) abierto(?:s)? de [^\\n]*/gi,
+  text = text.replace(/(?:está|esta|se encuentra) abierto(?:s)? de [^\n]*/gi,
     "horario pendiente de consultar en la web oficial.");
-  text = text.replace(/(?:Skyscanner|TripAdvisor|Booking\\.com|GetYourGuide|Airbnb|Google Maps|Rome2Rio)[^\\n]*/gi,
+  text = text.replace(/(?:Skyscanner|TripAdvisor|Booking\.com|GetYourGuide|Airbnb|Google Maps|Rome2Rio)[^\n]*/gi,
     "Referencia retirada: Rutea no ha consultado esa plataforma en esta solicitud; dato pendiente de confirmar.");
+
+  // Repara el marcador del mapa si el modelo ha emitido el cierre pero ha omitido la apertura.
+  const closeMap = text.lastIndexOf("[[/MAPA]]");
+  if (closeMap >= 0 && text.lastIndexOf("[[MAPA]]", closeMap) < 0) {
+    const arrayStart = text.lastIndexOf("[", closeMap);
+    if (arrayStart >= 0) text = text.slice(0, arrayStart) + "[[MAPA]]\n" + text.slice(arrayStart);
+  }
+
+  // Quita entradas duplicadas del mapa conservando la primera aparición y su día.
+  const mapMatch = text.match(/\[\[MAPA\]\]([\s\S]*?)\[\[\/MAPA\]\]/i);
+  let duplicateMapPlaces = [];
+  if (mapMatch) {
+    try {
+      const mapPlaces = JSON.parse(mapMatch[1].trim());
+      if (Array.isArray(mapPlaces)) {
+        const seen = new Set();
+        const unique = [];
+        for (const p of mapPlaces) {
+          const name = String(p && p.lugar || "").trim();
+          const key = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+            .replace(/[^a-z0-9]+/g, " ").trim();
+          if (!key) continue;
+          if (seen.has(key)) { duplicateMapPlaces.push(name); continue; }
+          seen.add(key);
+          unique.push(p);
+        }
+        if (duplicateMapPlaces.length) {
+          const cleanMap = "[[MAPA]]\n" + JSON.stringify(unique) + "\n[[/MAPA]]";
+          text = text.replace(mapMatch[0], cleanMap);
+        }
+      }
+    } catch (e) {
+      text += "\n\n**Aviso del mapa:** el bloque de ubicaciones no contiene JSON válido y no se ha podido validar.";
+    }
+  }
+  if (duplicateMapPlaces.length) {
+    text += "\n\n**Control de duplicados del mapa:** se han eliminado del mapa las entradas repetidas: " +
+      [...new Set(duplicateMapPlaces)].join(", ") +
+      ". Revisa también el texto del itinerario: no debe programar una misma visita dos veces.";
+  }
 
   const places = (verification && Array.isArray(verification.places)) ? verification.places : [];
   const osmChecked = places.filter(p => p.status === "found" || p.status === "not_found").length;
@@ -1413,39 +1460,42 @@ function applyDeterministicChecks(reply, verification, messages) {
     "- OpenStreetMap Nominatim: " + osmChecked + " búsquedas con respuesta; solo indicios de localización aproximada.",
     "- Wikipedia API: " + wikiChecked + " búsquedas con respuesta; contexto enciclopédico secundario.",
     "- No se han consultado webs de vuelos, hoteles, restaurantes, entradas ni horarios."
-  ].join("\\n");
+  ].join("\n");
 
   const limit = extractBudgetLimit(messages, budgetBlock && budgetBlock.limite_total_eur);
   if (budgetBlock && Array.isArray(budgetBlock.partidas)) {
-    let min = 0, max = 0, missing = [], counted = 0;
+    let min = 0, max = 0, missing = [], counted = 0, excluded = [];
     for (const p of budgetBlock.partidas) {
-      // Suma todas las partidas por defecto. Solo excluido:true las deja fuera.
-      if (!p || p.excluido === true) continue;
+      if (!p) continue;
+      if (p.excluido === true) { excluded.push(String(p.concepto || "Partida sin nombre")); continue; }
       const lo = p.min === null ? null : Number(p.min);
       const hi = p.max === null ? null : Number(p.max);
       if (lo === null || hi === null || !Number.isFinite(lo) || !Number.isFinite(hi) || lo < 0 || hi < lo) {
-        missing.push(String(p && p.concepto || "Partida sin nombre"));
+        missing.push(String(p.concepto || "Partida sin nombre"));
       } else {
         min += lo; max += hi; counted++;
       }
     }
     const incomplete = budgetBlock.completo !== true || missing.length > 0;
-    text += "\\n\\n**Control matemático del presupuesto (grupo completo)**\\n";
-    text += "- Suma de " + counted + " partidas con cifras: " + min.toFixed(2) + "–" + max.toFixed(2) + " €.\\n";
-    if (missing.length) text += "- Partidas sin cifra: " + missing.join(", ") + ".\\n";
+    text += "\n\n**Control matemático del presupuesto (grupo completo)**\n";
+    text += "- Suma de " + counted + " partidas con cifras: " + min.toFixed(2) + "–" + max.toFixed(2) + " €.\n";
+    if (missing.length) text += "- Partidas sin cifra: " + missing.join(", ") + ".\n";
+    if (excluded.length) text += "- Partidas expresamente excluidas: " + excluded.join(", ") + ".\n";
     if (limit !== null) {
-      text += "- Límite: " + limit.toFixed(2) + " €.\\n";
-      if (max > limit) text += "- **NO CUMPLE:** el máximo supera el límite en " + (max-limit).toFixed(2) + " €.\\n";
-      else if (incomplete) text += "- **NO SE PUEDE CONFIRMAR:** faltan partidas o precios.\\n";
-      else text += "- **CUMPLE SEGÚN LAS ESTIMACIONES:** el máximo no supera el límite; no equivale a precios confirmados.\\n";
-    } else text += "- No se identificó un límite numérico fiable.\\n";
-    if (incomplete) text += "- El subtotal no es un coste total cerrado.\\n";
+      text += "- Límite: " + limit.toFixed(2) + " €.\n";
+      if (max > limit) text += "- **NO CUMPLE:** el máximo supera el límite en " + (max-limit).toFixed(2) + " €.\n";
+      else if (incomplete) text += "- **NO SE PUEDE CONFIRMAR:** faltan partidas o precios.\n";
+      else text += "- **CUMPLE SEGÚN LAS ESTIMACIONES:** el máximo no supera el límite; no equivale a precios confirmados.\n";
+    } else text += "- No se identificó un límite numérico fiable.\n";
+    if (incomplete) text += "- El subtotal no es un coste total cerrado.\n";
+    if (limit !== null && max > limit) {
+      text += "- No se ha certificado una alternativa dentro del límite. Rutea debe reducir partidas con supuestos explícitos y volver a calcular; no debe afirmar que ha ajustado el coste sin un segundo desglose completo.\n";
+    }
   } else {
-    text += "\\n\\n**Control matemático del presupuesto:** no se pudo interpretar el bloque estructurado. El presupuesto queda sin certificar.\\n";
+    text += "\n\n**Control matemático del presupuesto:** no se pudo interpretar el bloque estructurado. El presupuesto queda sin certificar.\n";
   }
   return text;
 }
-
 async function handleRuta(request, env) {
   let body;
   try {
