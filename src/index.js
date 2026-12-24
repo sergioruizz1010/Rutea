@@ -22,7 +22,10 @@ REGLAS DE CALIDAD Y FIABILIDAD (prioridad máxima):
 - Agrupa visitas por barrios o zonas cercanas; evita cruzar la ciudad repetidamente. No programes actividades incompatibles ni horarios solapados.
 - Ajusta el plan al presupuesto total indicado. Desglosa transporte, alojamiento, comida, actividades y margen, indicando qué partidas son estimaciones y qué queda excluido.
 - No presupongas que vuelos, hoteles o entradas están incluidos si no se ha indicado.
-- Si el presupuesto no cuadra, adviértelo y ofrece una alternativa realista.
+- Si el presupuesto no cuadra, adviértelo y ofrece una alternativa realista. Nunca escribas que cumple si el total calculado supera el límite. Si no puedes calcular una alternativa completa, indica NO CUMPLE o NO SE PUEDE CONFIRMAR.
+- No repitas una misma atracción, barrio o restaurante en días distintos salvo que el usuario solicite expresamente volver. Comprueba también equivalencias de nombre (por ejemplo, nombres en distintos idiomas o abreviaturas).
+- No escribas etiquetas como «Verificado», «Confirmado» o equivalentes salvo que exista una respuesta positiva de una fuente actual que respalde exactamente esa afirmación. Una coincidencia de ubicación no verifica horarios, entradas, precios ni apertura.
+- El bloque [[MAPA]] debe contener exclusivamente JSON válido en un array. Si no puedes generarlo correctamente, no inventes uno: indícalo como pendiente.
 - No confundas duración del viaje con número de noches. Si falta un dato esencial, declara la suposición.
 - Usa nombres completos de lugares y ciudad/país para facilitar su localización en el mapa.
 - En propuestas de destinos, compara costes estimados en condiciones equivalentes y explica las principales incertidumbres.
@@ -1323,7 +1326,9 @@ async function auditBeforeSending(env, draft, messages, plan, verification) {
 "AUDITORÍA DE TRANSPORTE INTERNACIONAL: comprueba la lógica geográfica del origen y destino. Para ciudades sin conexión terrestre directa razonable, no propongas un tren como opción simple/directa. No inventes conexiones ni duración total. Indica que hay que comparar opciones reales y sus enlaces oficiales solo cuando estén disponibles en la evidencia." ,
     "AUDITORÍA DE PRESUPUESTO: recalcula desde cero cada suma. Distingue precio por persona, por noche, por habitación y total del grupo. Para el grupo completo, calcula vuelos ida/vuelta, alojamiento × noches, tasas, equipaje, traslados aeropuerto, transporte local, comidas × días, entradas y margen. Evita sumar rangos incompatibles: suma mínimos con mínimos y máximos con máximos. Indica qué está excluido. Si el máximo supera el presupuesto del usuario, el plan NO cumple: reduce costes o dilo claramente y ofrece una versión viable.",
     "AUDITORÍA DE RESTAURANTES: no recomiendes un restaurante como opción económica sin evidencia de precios. Comprueba que no esté repetido innecesariamente, que la ubicación tenga sentido con la ruta y que el nivel de precio sea compatible con el presupuesto. Si no puedes comprobarlo, presenta la comida como sugerencia pendiente, no como reserva ni precio confirmado.",
-    "AUDITORÍA DEL MAPA: valida que [[MAPA]] contenga JSON parseable, entre 4 y 12 lugares concretos, que cada lugar del bloque aparezca en el itinerario y que el día asignado coincida. No añadas al mapa sitios que no estén en el texto. Conserva exactamente los marcadores técnicos y el JSON válido.",
+    "AUDITORÍA DEL MAPA: valida que [[MAPA]] contenga JSON parseable, entre 4 y 12 lugares concretos, que cada lugar del bloque aparezca en el itinerario y que el día asignado coincida. No añadas al mapa sitios que no estén en el texto. Conserva exactamente los marcadores técnicos y el JSON válido. Si el bloque falta o es inválido, no afirmes que el mapa está validado.",
+    "AUDITORÍA DE DUPLICADOS EN TODO EL TEXTO: revisa cada sección de Día 1, Día 2, etc. y detecta si una misma atracción, barrio o restaurante aparece como visita/comida en más de un día, incluso con traducciones o variantes de nombre. Elimina la repetición del itinerario, no basta con quitarla del mapa.",
+    "AUDITORÍA DE AFIRMACIONES: elimina las etiquetas Verificado/Confirmado cuando la evidencia no confirme exactamente el dato. OSM solo puede aportar indicios de ubicación y Wikipedia contexto enciclopédico; ninguna de las dos confirma horarios, precios, reservas, entradas o apertura.",
     "REGLA DE BLOQUEO: si hay una contradicción grave, una visita cerrada conocida por la evidencia, una ubicación incompatible, un horario inviable o un presupuesto por encima del máximo, corrige el plan antes de responder. Si no puedes resolverlo con seguridad, elimina la afirmación dudosa y advierte claramente de lo que falta por confirmar. Nunca rellenes huecos con datos inventados.",
     "Antes de finalizar, haz una segunda pasada independiente: vuelve a sumar el presupuesto, revisa barrios/ciudades, repeticiones, horarios, días de cierre y coherencia del mapa. Mantén las suposiciones al principio y como máximo dos preguntas al final."
   ].join("\\n");
@@ -1367,7 +1372,7 @@ function applyDeterministicChecks(reply, verification, messages) {
   let text = String(reply || "");
   let budgetBlock = null;
 
-  // Extrae el presupuesto con marcadores correctos; admite JSON sin marcadores.
+  // Extrae el presupuesto técnico; admite tanto marcadores como JSON sin marcadores.
   const tagged = text.match(/\[\[PRESUPUESTO\]\]([\s\S]*?)\[\[\/PRESUPUESTO\]\]/i);
   if (tagged) {
     try { budgetBlock = JSON.parse(tagged[1].trim()); } catch (e) {}
@@ -1402,7 +1407,14 @@ function applyDeterministicChecks(reply, verification, messages) {
     }
   }
 
-  // Elimina afirmaciones de verificación que no pueden respaldar OSM/Wikipedia.
+  // Quita del texto visible cálculos y conclusiones económicas redactadas por el modelo:
+  // el único resultado autorizado será el calculado aquí abajo.
+  text = text.replace(/^[^\n]*(?:total\s+(?:para\s+las\s+dos\s+personas|del\s+viaje|del\s+grupo)|resultado\s*:|cumple\s+(?:con\s+)?(?:el\s+)?presupuesto|dentro\s+del\s+presupuesto|supera\s+(?:el\s+)?presupuesto)[^\n]*$/gim, "");
+  text = text.replace(/^[^\n]*(?:\d[\d.,]*\s*€)[^\n]*(?:presupuesto|total\s+para\s+las\s+dos\s+personas|total\s+del\s+viaje)[^\n]*$/gim, "");
+
+  // Elimina etiquetas de verificación sin evidencia. No convierte una comprobación de
+  // ubicación en una supuesta verificación de horarios, entradas o precios.
+  text = text.replace(/\s*\((?:verificado|verificada|verificados|verificadas|confirmado|confirmada|confirmados|confirmadas)\)/gi, " (pendiente de comprobar en fuente oficial)");
   text = text.replace(/(?:verificado|verificada|verificados|verificadas|confirmado|confirmada|confirmados|confirmadas)\s*:\s*[^\n]*/gi,
     "pendiente de consultar en una fuente oficial.");
   text = text.replace(/(?:está|esta|se encuentra) abierto(?:s)? de [^\n]*/gi,
@@ -1410,44 +1422,104 @@ function applyDeterministicChecks(reply, verification, messages) {
   text = text.replace(/(?:Skyscanner|TripAdvisor|Booking\.com|GetYourGuide|Airbnb|Google Maps|Rome2Rio)[^\n]*/gi,
     "Referencia retirada: Rutea no ha consultado esa plataforma en esta solicitud; dato pendiente de confirmar.");
 
-  // Repara el marcador del mapa si el modelo ha emitido el cierre pero ha omitido la apertura.
-  const closeMap = text.lastIndexOf("[[/MAPA]]");
-  if (closeMap >= 0 && text.lastIndexOf("[[MAPA]]", closeMap) < 0) {
-    const arrayStart = text.lastIndexOf("[", closeMap);
-    if (arrayStart >= 0) text = text.slice(0, arrayStart) + "[[MAPA]]\n" + text.slice(arrayStart);
-  }
-
-  // Quita entradas duplicadas del mapa conservando la primera aparición y su día.
+  // Valida el mapa y elimina duplicados exactos del propio bloque.
   const mapMatch = text.match(/\[\[MAPA\]\]([\s\S]*?)\[\[\/MAPA\]\]/i);
+  let mapValid = false;
+  let mapPlaces = [];
   let duplicateMapPlaces = [];
   if (mapMatch) {
     try {
-      const mapPlaces = JSON.parse(mapMatch[1].trim());
-      if (Array.isArray(mapPlaces)) {
+      const parsed = JSON.parse(mapMatch[1].trim());
+      if (Array.isArray(parsed)) {
         const seen = new Set();
-        const unique = [];
-        for (const p of mapPlaces) {
+        for (const p of parsed) {
           const name = String(p && p.lugar || "").trim();
           const key = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
             .replace(/[^a-z0-9]+/g, " ").trim();
           if (!key) continue;
           if (seen.has(key)) { duplicateMapPlaces.push(name); continue; }
           seen.add(key);
-          unique.push(p);
+          mapPlaces.push(p);
         }
-        if (duplicateMapPlaces.length) {
-          const cleanMap = "[[MAPA]]\n" + JSON.stringify(unique) + "\n[[/MAPA]]";
+        mapValid = mapPlaces.length >= 1 && mapPlaces.every(p =>
+          typeof p.lugar === "string" && p.lugar.trim() &&
+          Number.isInteger(Number(p.dia)) && Number(p.dia) >= 1
+        );
+        if (mapValid && duplicateMapPlaces.length) {
+          const cleanMap = "[[MAPA]]\n" + JSON.stringify(mapPlaces) + "\n[[/MAPA]]";
           text = text.replace(mapMatch[0], cleanMap);
         }
       }
     } catch (e) {
-      text += "\n\n**Aviso del mapa:** el bloque de ubicaciones no contiene JSON válido y no se ha podido validar.";
+      mapValid = false;
     }
   }
+
+  // Si el marcador de cierre existe pero falta el de apertura, intenta reparar solo
+  // cuando el contenido inmediatamente anterior sea un array JSON parseable.
+  if (!mapMatch && text.includes("[[/MAPA]]")) {
+    const close = text.lastIndexOf("[[/MAPA]]");
+    const candidateStart = text.lastIndexOf("[", close);
+    if (candidateStart >= 0) {
+      try {
+        const candidate = JSON.parse(text.slice(candidateStart, close).trim());
+        if (Array.isArray(candidate)) {
+          text = text.slice(0, candidateStart) + "[[MAPA]]\n" + text.slice(candidateStart);
+          mapValid = true;
+          mapPlaces = candidate;
+        }
+      } catch (e) {}
+    }
+  }
+
+  // Detecta repeticiones en el itinerario, no solo en el JSON del mapa.
+  const normalizePlace = value => String(value || "").normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ").trim();
+  const aliasGroups = [
+    ["castel sant angelo", "castel santangelo", "castillo de sant angelo", "castillo de san angel", "mausoleo de adriano"],
+    ["foro romano", "roman forum"],
+    ["coliseo", "coliseo romano", "colosseum"],
+    ["panteon", "pantheon"],
+    ["basilica de san pedro", "san pedro del vaticano", "st peter basilica"],
+    ["capilla sixtina", "sistine chapel"],
+    ["fontana di trevi", "fuente de trevi", "trevi fountain"],
+    ["plaza navona", "piazza navona"],
+    ["trastevere", "barrio de trastevere"],
+    ["monti", "barrio de monti"]
+  ];
+  const canonical = value => {
+    const key = normalizePlace(value);
+    for (const group of aliasGroups) if (group.some(alias => key === normalizePlace(alias) || key.includes(normalizePlace(alias)))) return group[0];
+    return key;
+  };
+  const dayMatches = [...text.matchAll(/(?:^|\n)\s*#{1,3}\s*d[ií]a\s*(\d+)[^\n]*/gim)];
+  const repeatedInDays = [];
+  if (dayMatches.length > 1) {
+    const occurrences = new Map();
+    for (let i = 0; i < dayMatches.length; i++) {
+      const from = dayMatches[i].index + dayMatches[i][0].length;
+      const to = i + 1 < dayMatches.length ? dayMatches[i + 1].index : text.length;
+      const section = text.slice(from, to);
+      const dayNumber = Number(dayMatches[i][1]);
+      const candidates = mapPlaces.map(p => String(p.lugar || "").split(",")[0].trim()).filter(Boolean);
+      for (const candidate of candidates) {
+        const key = canonical(candidate);
+        if (!key || !section.toLowerCase().includes(candidate.toLowerCase())) continue;
+        if (!occurrences.has(key)) occurrences.set(key, new Set());
+        occurrences.get(key).add(dayNumber);
+      }
+    }
+    for (const [place, days] of occurrences) if (days.size > 1) repeatedInDays.push(place + " (días " + [...days].sort((a,b)=>a-b).join(", ") + ")");
+  }
+
   if (duplicateMapPlaces.length) {
     text += "\n\n**Control de duplicados del mapa:** se han eliminado del mapa las entradas repetidas: " +
-      [...new Set(duplicateMapPlaces)].join(", ") +
-      ". Revisa también el texto del itinerario: no debe programar una misma visita dos veces.";
+      [...new Set(duplicateMapPlaces)].join(", ") + ".";
+  }
+  if (repeatedInDays.length) {
+    text += "\n\n**Aviso de itinerario:** se han detectado posibles visitas repetidas en distintos días: " +
+      repeatedInDays.join("; ") + ". La ruta necesita corrección antes de considerarse definitiva.";
   }
 
   const places = (verification && Array.isArray(verification.places)) ? verification.places : [];
@@ -1462,7 +1534,10 @@ function applyDeterministicChecks(reply, verification, messages) {
     "- No se han consultado webs de vuelos, hoteles, restaurantes, entradas ni horarios."
   ].join("\n");
 
+  // Resultado económico autoritativo: se ignora «incluido:false» para no perder partidas.
+  // Solo se excluye una partida si el modelo declara explícitamente excluido:true.
   const limit = extractBudgetLimit(messages, budgetBlock && budgetBlock.limite_total_eur);
+  text += "\n\n**Control matemático del presupuesto (grupo completo)**\n";
   if (budgetBlock && Array.isArray(budgetBlock.partidas)) {
     let min = 0, max = 0, missing = [], counted = 0, excluded = [];
     for (const p of budgetBlock.partidas) {
@@ -1477,22 +1552,24 @@ function applyDeterministicChecks(reply, verification, messages) {
       }
     }
     const incomplete = budgetBlock.completo !== true || missing.length > 0;
-    text += "\n\n**Control matemático del presupuesto (grupo completo)**\n";
     text += "- Suma de " + counted + " partidas con cifras: " + min.toFixed(2) + "–" + max.toFixed(2) + " €.\n";
     if (missing.length) text += "- Partidas sin cifra: " + missing.join(", ") + ".\n";
     if (excluded.length) text += "- Partidas expresamente excluidas: " + excluded.join(", ") + ".\n";
     if (limit !== null) {
       text += "- Límite: " + limit.toFixed(2) + " €.\n";
-      if (max > limit) text += "- **NO CUMPLE:** el máximo supera el límite en " + (max-limit).toFixed(2) + " €.\n";
+      if (min > limit) text += "- **NO CUMPLE:** incluso el mínimo supera el límite en " + (min-limit).toFixed(2) + " €.\n";
+      else if (max > limit) text += "- **NO CUMPLE:** el máximo del rango supera el límite; no se puede garantizar que el viaje entre en el presupuesto.\n";
       else if (incomplete) text += "- **NO SE PUEDE CONFIRMAR:** faltan partidas o precios.\n";
       else text += "- **CUMPLE SEGÚN LAS ESTIMACIONES:** el máximo no supera el límite; no equivale a precios confirmados.\n";
     } else text += "- No se identificó un límite numérico fiable.\n";
     if (incomplete) text += "- El subtotal no es un coste total cerrado.\n";
-    if (limit !== null && max > limit) {
-      text += "- No se ha certificado una alternativa dentro del límite. Rutea debe reducir partidas con supuestos explícitos y volver a calcular; no debe afirmar que ha ajustado el coste sin un segundo desglose completo.\n";
-    }
+    if (limit !== null && max > limit) text += "- No se ha certificado una alternativa dentro del límite.\n";
   } else {
-    text += "\n\n**Control matemático del presupuesto:** no se pudo interpretar el bloque estructurado. El presupuesto queda sin certificar.\n";
+    text += "- **NO SE PUEDE CONFIRMAR:** falta un bloque de presupuesto estructurado válido; no se certifica ningún total ni cumplimiento.\n";
+  }
+
+  if (!mapValid) {
+    text += "\n\n**Aviso del mapa:** no se ha recibido un bloque [[MAPA]] con un array JSON válido. No se puede mostrar ni validar el mapa de esta ruta.";
   }
   return text;
 }
